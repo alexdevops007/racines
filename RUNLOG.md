@@ -1,0 +1,50 @@
+# Journal de livraison — RACINES
+
+**Version : 0.1.0**  
+**Date : 22 décembre 2026**
+
+Ce journal consigne les travaux et résultats confirmés pour la préparation du starter. Il distingue les vérifications terminées des intégrations qui restent à exécuter.
+
+| Étape | Travail effectué | Résultat et portée |
+| --- | --- | --- |
+| Structure | Monorepo Nuxt/Vue, API Express, domaine généalogique partagé et configuration d’exploitation | Sources et documentation préparées pour le starter |
+| Multi-familles | Catalogue de tenants nommés, création par l’administration centrale et délégation au premier administrateur familial | Le compte central reste hors des routes familiales privées ; scénarios HTTP vérifiés avec l’adaptateur de test en mémoire |
+| Généalogie de démonstration | Familles fictives Kambala et Lukusa, 24 personnes, unions, filiations et huit récits | Données et portraits entièrement fictifs ; trois générations dans chaque arbre |
+| Validation du graphe et de la configuration | Cycles, références étrangères, doublons, limites biologiques, adoption, dates, ordre des fratries, statistiques, lignée, géométrie et validation des variables MongoDB | **18/18 tests du domaine et 3/3 tests de configuration réussis** |
+| Correction du dessin | Séparation des lignes de connexion de groupes parentaux distincts qui se touchaient dans l’un des arbres fictifs | Test de régression ajouté ; aucune carte ne se chevauche dans les deux exemples |
+| API et confidentialité | Connexion, séparation plateforme/tenant, CSRF, filiations, invitations, publication filtrée, révocation, images et export | **24/24 tests Express/Supertest réussis** avec `RACINES_TEST_DB=memory` |
+| Arbre public | Publication familiale désactivée par défaut et choix explicite des personnes visibles | Endpoint sans session testé ; lieux, biographies, récits, médias et personnes non publiées absents |
+| Proxy de développement | En-tête `X-Forwarded-For` ajouté par Nitro avec `TRUST_PROXY=0` | Avertissement `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR` supprimé en développement sans faire confiance à l’en-tête ; test de régression réussi |
+| Tentative MongoDB 8 | Lancement d’un véritable processus MongoDB temporaire | Bloqué par une erreur de topologie CPU de l’environnement d’exécution |
+| Tentative MongoDB 7 | Nouvelle tentative avec un binaire MongoDB 7 | Bloquée par une opération non autorisée sur l’hôte |
+| Contrôle statique et compilation | Contrôle TypeScript et génération du frontend avec `build:live` | Réussis |
+| Publication Sites | Publication de la démonstration en accès privé | Succès natif confirmé ; adresse indiquée ci-dessous |
+| Navigateur, démonstration compilée | Ouverture de la fiche Joseph, création d’une personne temporaire et ajout du lien parental | Parcours observés dans la démonstration |
+| Interface multi-familles | Console centrale, espace d’administration familiale et page publique en lecture seule | Typecheck et compilation `build:live` réussis ; recette visuelle réelle restant à effectuer |
+| Recherche et lignée | Recherche par identité/lieu/année, filtres genre/décès/génération, fiche ou vue complète/ascendants/descendants, dans le privé et le public filtré | Test Chrome headless réussi : raccourci `/`, Joseph Kambala, vue ascendants à 2 cartes, largeur 390 × 844 px sans débordement et aucune erreur console |
+| Déconnexion visible | Bouton textuel dans l’en-tête central et familial ; priorité au bouton sur les indicateurs secondaires en mobile | Les deux boutons sont visibles à 390 × 844 px et ramènent à l’écran de connexion ; le scénario de révocation serveur fait partie des **24/24 tests API réussis** |
+| Visibilité du mot de passe | Icône œil/œil barré dans la connexion et l’acceptation d’invitation, bouton accessible et non soumis avec le formulaire | Chrome headless à 390 × 844 px : `password` → `text` au clavier, valeur conservée, retour à `password` au clic, puis champ vide et remasqué après changement de session ; aucun débordement ni erreur console en démonstration |
+| Nettoyage des familles héritées | Lecture ciblée de MongoDB local, comptage des dépendances puis suppression exacte de « Famille paternelle » (`family-paternal`) et « Famille maternelle » (`family-maternal`) | 0 personne/relation/récit/média/utilisateur/invitation ; **2 familles et 2 adhésions centrales supprimées**, contrôle final : **0 restante** |
+| Ordre de naissance des enfants | Tri final des composants d’une même fratrie d’après la propre naissance de chaque enfant, après le placement graphique, et même tri dans « Ses enfants » | Test avec entrées désordonnées, partenaires plus âgés et dotés de leur propre ascendance, nombres différents de descendants et naissance inconnue : aîné → cadet → benjamin → date inconnue, réussi |
+| Statistiques de la famille | Six compteurs dans « Les membres » et calcul partagé limité au `familyId` courant ; genre non précisé affiché à part | Test de domaine réussi avec une fiche étrangère ignorée ; Chrome headless à 390 × 844 px : 2 colonnes, aucune erreur console ni débordement horizontal |
+| Documentation Render/Vercel | Procédure Atlas, R2 privé, API Render, frontend Vercel, proxy de même origine, bootstrap, recette et dépannage | Guide Markdown et PDF de 12 pages générés ; couverture inspectée, `.env.preprod` ignoré et protégé ; aucune connexion externe ni création de service effectuée |
+| Passage local vers Atlas | `docker-compose.yml` respecte désormais `MONGODB_URI`, production exige URI et nom de base explicites, valeurs modèles refusées et commande `npm run check:db` ajoutée | Syntaxe Compose validée et 3 tests de configuration réussis ; l’URI privée actuelle contient encore `<db_password>`, donc aucune connexion Atlas réussie n’est revendiquée |
+| Dernière compilation de démonstration | Génération de l’aperçu statique avec la retouche du repère fondateur | Réussie |
+| Affichage mobile final | Observation dans une iframe de 390 × 844 px | Zoom initial de 100 %, carte du fondateur lisible, menu ouvrable et refermable ; aucun débordement horizontal de la page |
+| Contrôle de largeur mobile | Largeur du document et largeur défilable de 375 px dans l’iframe de 390 px | Égalité vérifiée ; les 15 px restants correspondent à la barre de défilement. Ce contrôle ne constitue pas une recette sur appareil physique |
+
+## Publication privée
+
+URL retournée lors du succès de publication :
+
+[https://racines-maison-famille-alex.simisinta-officiel.chatgpt.site](https://racines-maison-famille-alex.simisinta-officiel.chatgpt.site)
+
+L’ouverture dans le navigateur a montré la barrière d’authentification de l’hébergement privé. La session de vérification n’étant pas connectée, aucun parcours après authentification sur cette URL n’est revendiqué. La recette de l’interface a porté sur la démonstration compilée accessible dans l’environnement de travail.
+
+## Actions non exécutées à cette livraison
+
+Le démarrage Docker complet, les tests avec persistance MongoDB réelle, la connexion Atlas authentifiée et les opérations sur un bucket R2 réel n’ont pas été exécutés. La tentative Atlas s’est arrêtée sur le marqueur privé `<db_password>` encore non remplacé. Le workflow CI avec service MongoDB est configuré mais n’a pas été lancé pendant cette livraison.
+
+Les tests de l’API n’emploient jamais silencieusement le double de base en mémoire : ce mode est choisi explicitement par `RACINES_TEST_DB=memory`. Il permet de contrôler le comportement HTTP et les règles applicatives sans présenter la persistance MongoDB comme validée.
+
+Les limites d’exploitation — écritures multiples non transactionnelles, verrou temporaire des mutations, limitation de débit par processus, très grands arbres, absence d’e-mails automatiques et de récupération autonome du mot de passe — figurent dans [STATE.md](STATE.md) et [docs/VALIDATION.md](docs/VALIDATION.md).

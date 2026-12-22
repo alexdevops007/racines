@@ -1,0 +1,211 @@
+# RACINES — Notre maison de famille
+
+**Starter v0.1.0 · 19 décembre 2026 · Interface française**
+
+Une plateforme pour créer des espaces familiaux autonomes, conserver leur histoire et explorer les liens entre générations. L’**administrateur central** crée les familles et délègue chacune à son premier administrateur familial ; il n’accède pas automatiquement aux arbres privés. Chaque famille possède son propre arbre, ses membres, ses récits, ses photos et ses autorisations.
+
+## Ce qui fonctionne
+
+| Module | Fonctions |
+| --- | --- |
+| Arbre | Générations, portraits, unions, filiations, fratries de l’aîné au plus jeune, zoom, déplacement, recherche filtrée, vue de lignée et choix de la racine |
+| Personnes | Ajout, consultation, modification et suppression des fiches ; statistiques familiales par genre et statut de vie ; prénom, nom, dates, lieux, activité et biographie |
+| Relations | Parents biologiques, adoption, tutelle, plusieurs unions, parent inconnu, enfant sans union renseignée |
+| Mémoire | Présentation et histoire de la famille, récits datés, frise chronologique |
+| Souvenirs | Import JPEG/PNG/WebP, légende, galerie, attribution d'un portrait à une fiche |
+| Accès | Connexion avec affichage/masquage du mot de passe, déconnexion privée, invitations à usage unique, administrateur/contributeur/lecteur, révocation d'un accès |
+| Administration centrale | Création des familles et invitation de leur premier administrateur, sans accès automatique aux données généalogiques |
+| Administration familiale | Réglages, comptes et rôles, journal récent, export JSON et publication contrôlée d’un arbre public |
+| Stockage | MongoDB en Docker local, connexion Atlas en préproduction ; photos privées en local ou Cloudflare R2 |
+
+Les personnes présentes dans l'aperçu sont **entièrement fictives** : 14 personnes dans la famille Kambala, 10 dans la famille Lukusa, trois générations et huit récits. Les portraits adultes sont des illustrations générées. Aucun de ces liens ne décrit votre famille réelle.
+
+## Trois façons de lancer le projet
+
+### A. Voir immédiatement l'aperçu livré, sans base de données
+
+Prérequis : **Node.js 24 LTS**. Le ZIP contient un dossier `preview/` déjà compilé.
+
+```bash
+node scripts/preview-demo.mjs
+```
+
+Ouvrir **http://localhost:4173**. Aucune installation npm n'est nécessaire pour cette consultation. Les modifications de démonstration restent dans la session du navigateur. Les trois profils de démonstration servent à explorer l'interface ; leur sélecteur n'est pas une authentification réelle.
+
+Pour travailler sur le code de l'aperçu :
+
+```bash
+npm ci
+npm run dev:demo
+```
+
+Ouvrir **http://localhost:3000**. Cette commande explicite active `NUXT_PUBLIC_DEMO_MODE=true`. Le mode réel est la valeur par défaut du frontend hors de ces commandes de démonstration.
+
+### B. Utiliser la plateforme réelle en local avec Docker
+
+Prérequis : **Docker Desktop avec Compose** et **Node.js 24 LTS** pour le petit script d'initialisation. Ouvrir le dossier du projet dans VS Code, puis son terminal.
+
+```bash
+node scripts/setup-local.mjs
+```
+
+Le script crée `.env` avec deux mots de passe aléatoires. Il ne les affiche pas. Ouvrir ce fichier dans VS Code pour personnaliser `ADMIN_NAME`, `ADMIN_EMAIL` et les mots de passe. Ne pas envoyer ce fichier dans une conversation ni le committer.
+
+Une fois ces valeurs enregistrées, démarrer les services :
+
+```bash
+docker compose up -d --build
+```
+
+Si vous changez `.env` après un démarrage, relancez `docker compose up -d` avant l'initialisation afin que le conteneur reçoive les nouvelles valeurs. Si vous modifiez `WEB_PORT`, ajustez aussi le port de `APP_ORIGIN` à l'adresse réellement utilisée dans le navigateur.
+
+Pour utiliser Atlas à la place du conteneur MongoDB local, placez l’URI `mongodb+srv` privée dans `MONGODB_URI` et le nom de base dans `MONGODB_DB`. Dans l’URI copiée depuis Atlas, remplacez impérativement le marqueur `<db_password>` par le mot de passe de l’utilisateur de base, encodé pour une URL s’il contient des caractères réservés. Ne transmettez jamais ce mot de passe dans une conversation. Docker Compose respecte cette URI et ne la remplace plus par l’adresse du service local. Vérifiez-la sans écrire de données avec :
+
+```bash
+npm run check:db
+```
+
+Choisir **une seule** initialisation sur une base vide.
+
+**Pour la plateforme réelle, créer uniquement le compte central :**
+
+```bash
+docker compose exec api node apps/api/src/bootstrap.js
+```
+
+Se connecter sur **http://localhost:8080** avec `ADMIN_EMAIL` et `ADMIN_PASSWORD` du fichier `.env`. Depuis l’administration centrale, créer ensuite chaque famille en indiquant le nom et l’adresse de son premier administrateur. Transmettre le lien d’invitation affiché ; cet administrateur prend alors en charge son arbre et ses utilisateurs.
+
+**Pour tester le portail réel avec les exemples fictifs :**
+
+```bash
+docker compose exec api node apps/api/src/seed.js
+```
+
+Les comptes sont alors :
+
+| Email | Accès |
+| --- | --- |
+| `admin@racines.example.test` | Administration centrale de la plateforme |
+| `kambala@racines.example.test` | Administration de la famille Kambala |
+| `lukusa@racines.example.test` | Administration de la famille Lukusa |
+
+Leur mot de passe est la valeur **SEED_DEMO_PASSWORD** de votre `.env`. Aucun mot de passe universel n'est fourni. Le seed refuse une base déjà remplie et la préproduction. Il ne détruit ni ne remplace des données.
+
+Le frontend et l'API passent par la même origine ; MongoDB est exposé uniquement sur `127.0.0.1`. Les volumes `mongo-data` et `media-data` conservent les informations entre les redémarrages. `docker compose down` arrête les conteneurs sans supprimer ces volumes. Ne pas ajouter `-v` si vous souhaitez conserver les données.
+
+### C. Développer frontend et API dans VS Code
+
+```bash
+npm ci
+npm run setup
+docker compose up -d mongo
+```
+
+Dans `.env`, mettre **APP_ORIGIN=http://localhost:3000**. La valeur `MONGODB_URI=mongodb://127.0.0.1:27017` convient à l'API lancée sur votre machine.
+
+```bash
+npm run bootstrap
+npm run dev:full
+```
+
+Ouvrir **http://localhost:3000**. Nuxt relaie `/api` vers Express sur le port 4000. Pour reprendre ensuite le lancement Docker complet, remettre `APP_ORIGIN=http://localhost:8080` dans `.env` et recréer l'API avec `docker compose up -d`.
+
+## Créer et administrer une famille
+
+1. Se connecter avec le compte central, créer une famille nommée et renseigner l’adresse de son premier administrateur.
+2. Transmettre le lien produit. L’administrateur familial accepte l’invitation et ouvre son espace autonome.
+3. Ajouter la personne à l'origine de l'arbre ; renseigner uniquement les faits connus.
+4. Ajouter sa conjointe ou son conjoint puis créer une **union** depuis la fiche. Une union ne signifie pas automatiquement que toutes les personnes concernées sont parents des mêmes enfants.
+5. Ajouter chaque enfant puis créer ses **liens parent-enfant**. Deux parents peuvent être renseignés ; un seul suffit si l'autre est inconnu.
+6. Dans l'administration familiale, inviter les contributeurs et lecteurs, choisir l’origine de l’arbre et écrire la présentation.
+7. Ajouter les récits datés et téléverser les photographies privées.
+8. Pour publier l’arbre, cocher individuellement les personnes visibles puis activer l’adresse publique dans les réglages. Les biographies, lieux, récits et photos restent privés.
+
+Dans chaque fratrie, l’arbre place les enfants de gauche à droite selon leur propre date de naissance, de l’aîné au plus jeune. Une date complète permet un classement exact ; les enfants dont la naissance n’est pas renseignée apparaissent après ceux dont la date est connue, puis par nom pour conserver un affichage stable. Le conjoint ou la conjointe reste associé à la bonne personne sans modifier son rang dans la fratrie. L’âge, l’ascendance et la position du partenaire, ainsi que le nombre ou l’âge des descendants de l’enfant, n’interviennent jamais dans ce classement.
+
+Si une même personne doit apparaître dans plusieurs familles, créer des fiches indépendantes. Cette duplication volontaire préserve l'étanchéité des tenants ; aucune synchronisation automatique n'est effectuée.
+
+## Rechercher une personne et explorer sa lignée
+
+Dans **Arbre généalogique** ou **Les membres**, rechercher par prénom, nom, lieu ou année. Les filtres permettent de réduire les résultats par genre, information de décès et génération. Le raccourci clavier `/` place directement le curseur dans la recherche.
+
+La page **Les membres** résume la famille avec le nombre total de fiches, d’hommes, de femmes, de personnes ayant choisi « Autre », de personnes vivantes et de personnes décédées. Le statut de décès repose sur la date de décès renseignée ; une fiche sans date de décès est comptée parmi les vivants. Les genres non précisés restent distingués et ne sont pas ajoutés artificiellement à « Autres ».
+
+Chaque résultat permet d’ouvrir la fiche ou de choisir **Voir sa lignée**. Cette vue conserve uniquement ses ascendants, ses descendants et les partenaires utiles au contexte ; elle peut ensuite être limitée aux ascendants ou aux descendants. Les liens reposent uniquement sur les filiations et unions explicitement enregistrées. La même recherche est disponible sur l’arbre public par nom ou année, uniquement parmi les personnes que la famille a choisi de publier ; les lieux privés ne sont jamais transmis à cette page.
+
+## Donner un accès
+
+Depuis **Administration**, créer une invitation pour une adresse email et choisir son rôle. Le portail présente un lien à copier et à transmettre vous-même. Aucun email n'est envoyé automatiquement. Le lien expire après 72 heures et ne fonctionne qu'une fois.
+
+Un nouveau membre choisit son nom et un mot de passe d'au moins 12 caractères. Un compte existant doit utiliser son mot de passe actuel. Un compte familial reste limité à une seule famille. Le compte central gère le catalogue des familles mais ne peut pas ouvrir leurs routes privées.
+
+| Rôle | Lecture | Fiches, liens, récits, photos | Export | Invitations et réglages |
+| --- | --- | --- | --- | --- |
+| Lecteur | Oui, sa famille | Non | Non | Non |
+| Contributeur | Oui, sa famille | Oui | Oui | Non |
+| Administrateur familial | Oui, sa famille | Oui | Oui | Oui, sa famille |
+| Administrateur central | Non, sauf page publique | Non | Non | Création des familles et premier administrateur |
+
+La modification d'un rôle ou le retrait d'un accès est vérifié sur les requêtes suivantes, même avec une session encore ouverte. Le dernier administrateur d'un espace ne peut pas être retiré sans en désigner un autre.
+
+Le bouton **Se déconnecter** reste visible dans l’en-tête de l’administration centrale comme dans celui de chaque espace familial, y compris sur mobile. La déconnexion révoque la session serveur puis ramène à l’écran de connexion.
+
+## Photos locales et Cloudflare R2
+
+Par défaut, `STORAGE_DRIVER=local` garde les images dans un répertoire privé derrière l'API. Il n'existe pas de route publique de fichiers. Le mode R2 emploie la même API avec `STORAGE_DRIVER=r2` et les quatre valeurs R2 du modèle d'environnement. Le navigateur ne reçoit jamais les clés du bucket.
+
+Les images de 8 Mo maximum sont décodées, orientées, converties en WebP et redimensionnées jusqu'à 1800 pixels. Les métadonnées EXIF ne sont pas conservées. Les objets sont rangés sous `families/<familyId>/...` et lus après authentification et contrôle de famille. Le bucket doit rester privé, sans URL publique `r2.dev` et sans domaine public. La page publique de l’arbre ne sert aucune image R2.
+
+## Préproduction Atlas + R2
+
+Voir **docs/DEPLOIEMENT.md** pour les étapes détaillées : base Atlas dédiée, utilisateur de base à privilèges limités, accès réseau du serveur, bucket R2 privé, domaine HTTPS, variables et initialisation des espaces vides.
+
+Pour un hébergement séparé avec **backend Render et frontend Vercel**, utiliser le guide [DEPLOIEMENT_RENDER_VERCEL.md](docs/DEPLOIEMENT_RENDER_VERCEL.md) ou sa version prête à imprimer [Guide PDF Render/Vercel](docs/Guide-deploiement-preproduction-Render-Vercel.pdf). Le dépôt fournit aussi `vercel.json` pour conserver `/api` sur l’origine du frontend et `npm run setup:preprod` pour générer un `.env.preprod` privé sans recopier les secrets locaux.
+
+```bash
+docker compose --env-file .env.preprod -f compose.preprod.yml up -d --build
+docker compose --env-file .env.preprod -f compose.preprod.yml exec api node apps/api/src/bootstrap.js
+```
+
+L'aperçu Sites privé présente l'interface et les données fictives. L'application réelle MongoDB/Atlas + R2 s'exécute avec le serveur Node fourni : les accès externes de votre compte ne sont pas inventés ni préconfigurés dans le ZIP.
+
+## Structure du starter
+
+| Chemin | Contenu |
+| --- | --- |
+| `apps/web` | Nuxt 4, Vue 3, Tailwind 4, composants et interface française |
+| `apps/api/src` | Express 5, MongoDB, sessions, invitations et médias privés |
+| `apps/api/test` | Tests d'intégration API et d'isolation sur un vrai processus MongoDB temporaire |
+| `packages/domain` | Modèle généalogique, exemples, contrôles et disposition du graphe |
+| `tests` | Tests des règles de parenté et de l'arbre |
+| `infra` | Reverse proxy Caddy avec HTTPS en préproduction |
+| `scripts` | Initialisation locale, copie Sites et aperçu autonome |
+| `preview` | Aperçu compilé inclus dans le ZIP |
+| `docs` | Architecture, déploiement, usages, sources, tests et évolutions |
+
+`AGENTS.md`, `STATE.md`, `BACKLOG.md`, `RUNLOG.md` et `docs/CODEX_PROMPTS.md` permettent de poursuivre le projet sans perdre les choix déjà faits.
+
+## Vérification
+
+```bash
+npm test
+npm run test:api
+npm run typecheck
+npm run build:live
+```
+
+Le test API démarre un MongoDB temporaire avec `mongodb-memory-server`. Son premier lancement peut télécharger le binaire MongoDB. Aucun test ne doit viser votre base de préproduction. Les commandes et résultats réellement vérifiés à la livraison figurent dans **docs/VALIDATION.md**.
+
+## Récupérer un accès
+
+Un opérateur ayant accès au serveur peut mettre `ADMIN_EMAIL` à l'adresse du compte concerné et `ADMIN_PASSWORD` à son nouveau mot de passe dans l'environnement privé, recréer le conteneur API si le fichier d'environnement a changé, puis exécuter :
+
+```bash
+docker compose exec api node apps/api/src/reset-password.js
+```
+
+La commande change uniquement le mot de passe et révoque toutes les sessions de ce compte ; elle ne lui donne pas de nouveaux droits. Un parcours de récupération autonome par email reste une évolution du backlog.
+
+## Périmètre de cette version
+
+Le socle comprend les parcours familiaux essentiels. L'import GEDCOM, l'impression PDF de l'arbre, les emails automatiques, la 2FA, l'historique complet de chaque version de fiche et les très grands arbres ne sont pas inclus. L'export JSON contient les fiches et les métadonnées des médias, pas les fichiers photo : les sauvegardes doivent donc couvrir **MongoDB et le stockage des images**. Les identifiants réels Atlas/R2 et le domaine de déploiement sont à renseigner dans votre environnement.

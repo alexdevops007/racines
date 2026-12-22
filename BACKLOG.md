@@ -1,0 +1,32 @@
+# Backlog
+
+## G00 — Socle livré
+- Administration centrale séparée, création d’un nombre ouvert de familles nommées et délégation au premier administrateur familial.
+- Invitations privées et trois rôles par famille ; un compte familial reste limité à son tenant.
+- Déconnexion explicite et visible dans les en-têtes central et familial, y compris sur mobile.
+- Affichage/masquage accessible du mot de passe de connexion, masqué par défaut et effacé au changement de session.
+- Anciens espaces locaux « Famille paternelle » et « Famille maternelle » supprimés après contrôle de vacuité ; aucun socle neuf ne les crée.
+- Arbres interactifs, fiches, unions, filiations et contrôle des cycles.
+- Recherche familiale par identité, lieu ou année, filtres structurés et vue centrée sur les ascendants/descendants d’une personne.
+- Classement déterministe des enfants d’une fratrie de l’aîné au plus jeune selon leur propre naissance, indépendamment du partenaire, de son ascendance et des descendants de chaque enfant.
+- Statistiques de la famille dans « Les membres » : total, hommes, femmes, autres, vivants et décédés, avec genres non précisés séparés.
+- Mémoire familiale, galerie et photos protégées ; MongoDB local Docker, configuration Atlas/R2, URI Atlas respectée par Compose et diagnostic de connexion sans écriture.
+- Arbre public opt-in, limité aux personnes explicitement publiées et sans médias ni informations privées.
+- Proxy Nuxt local compatible avec le limiteur Express sans faire confiance à une adresse cliente déclarée ; saut Caddy explicite en déploiement.
+- Documentation, compilation, tests ciblés et aperçu Sites privé.
+- Guide source et PDF pour une préproduction Render/Vercel, réécriture API de même origine et génération locale sécurisée de `.env.preprod`.
+
+## G01 — Histoire familiale réelle
+Remplacer les exemples avec les noms et renseignements fournis par chaque famille. Choisir la racine de chaque arbre, valider les filiations connues et laisser les inconnues vides. Prévoir un référent de confiance par famille. Ce travail demande des renseignements réels, pas un modèle d'IA qui invente des liens.
+
+## G02 — Exploitation durable
+Automatiser les sauvegardes chiffrées, tester une restauration Atlas + médias, ajouter supervision des erreurs, réinitialisation de mot de passe par lien à durée limitée, authentification à deux facteurs, révocation de toutes les sessions d'un compte. Ajouter une file d'emails si les invitations doivent être envoyées automatiquement (pas de Redis obligatoire).
+
+## G03 — Archives et impression
+Import/export GEDCOM 7, export PDF/SVG paginé de l'arbre, liens de sources documentaires, dates approximatives ou inconnues, changement de nom, lieux historiques et notes de fiabilité. L'export JSON du starter n'est pas un export GEDCOM.
+
+## G04 — Grandes familles
+Pagination côté serveur de l'annuaire et des médias, arbre virtualisé ou vue centrée sur une personne pour plusieurs milliers de fiches, résolution des très grandes parentèles, tests de charge, quotas de stockage. Le starter vise de petites et moyennes familles.
+
+## G05 — Collaboration
+Propositions de correction à valider, historique de version des fiches, gestion fine de l'affichage des dates et lieux des mineurs, commentaires modérés, calendrier familial, notifications opt-in. Chaque module conserve le cloisonnement familial.

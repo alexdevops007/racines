@@ -1,0 +1,55 @@
+name: racines
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    # Accessible uniquement depuis cet ordinateur pour le développement.
+    ports:
+      - "127.0.0.1:27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      # Respecte une URI Atlas fournie dans .env ; le modèle local utilise le
+      # nom DNS du service MongoDB Docker.
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB: ${MONGODB_DB:-racines_local}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      STORAGE_LOCAL_DIR: /app/.data/media
+      TRUST_PROXY: "1"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - media-data:/app/.data/media
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    environment:
+      CADDY_SITE_ADDRESS: ":80"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  mongo-data:
+  media-data:

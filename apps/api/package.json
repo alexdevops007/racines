@@ -1,0 +1,32 @@
+{
+  "name": "@racines/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "bootstrap": "node src/bootstrap.js",
+    "check:db": "node src/check-database.js",
+    "test": "node --test test/*.test.js",
+    "reset-password": "node src/reset-password.js"
+  },
+  "dependencies": {
+    "@racines/domain": "*",
+    "express": "5.3.0",
+    "mongodb": "7.10.1",
+    "zod": "^4.3.0",
+    "helmet": "^8.1.0",
+    "express-rate-limit": "^8.2.0",
+    "cookie-parser": "^1.4.7",
+    "multer": "^2.0.2",
+    "sharp": "^0.34.5",
+    "dotenv": "^17.2.3",
+    "@aws-sdk/client-s3": "^3.950.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.4",
+    "mongodb-memory-server": "^11.0.0"
+  }
+}

@@ -1,0 +1,70 @@
+# État du projet — RACINES
+
+**Version : 0.1.0**  
+**Date du constat : 22 décembre 2026**  
+**État : socle multi-familles implémenté, testé et compilé ; connexions de déploiement réelles à vérifier.**
+
+## Périmètre livré
+
+Le portail gère un nombre ouvert de familles nommées. Le super-administrateur crée chaque tenant et invite son premier administrateur familial, sans obtenir d’accès automatique à son arbre privé. Chaque administrateur familial gère ensuite les comptes, rôles, fiches, unions, filiations, récits et photos de sa famille. Les rôles administrateur, contributeur et lecteur sont vérifiés par l’API.
+
+Le frontend utilise Nuxt/Vue et Tailwind ; l’API utilise Node.js/Express et le pilote MongoDB. Le dépôt fournit la configuration MongoDB locale avec Docker, les paramètres de préproduction Atlas, ainsi que le stockage privé des images en local ou sur Cloudflare R2. Les identifiants réels sont à fournir dans l’environnement de déploiement.
+
+La publication d’un arbre est désactivée par défaut. Un administrateur familial peut activer une adresse `/public/:slug` et choisir individuellement les personnes visibles. La réponse publique exclut les lieux, biographies, récits et médias privés. La démonstration contient **24 personnes fictives** réparties entre les familles Kambala et Lukusa.
+
+Les espaces privé et public proposent une recherche par identité, lieu ou année, des filtres par genre, décès renseigné et génération, puis une vue centrée sur la lignée complète, les ascendants ou les descendants de la personne choisie. La recherche privée reste locale au tenant déjà autorisé ; la recherche publique ne reçoit que les fiches explicitement publiées.
+
+## Vérifications confirmées
+
+| Vérification | État au 18 décembre 2026 |
+| --- | --- |
+| Règles, placement, ordre des fratries, statistiques et calcul de lignée du domaine généalogique | **18 tests sur 18 réussis** ; **3 tests sur 3** pour la configuration MongoDB |
+| Routes, séparation plateforme/familles, publication et proxy Express/Supertest | **24 tests sur 24 réussis**, avec `RACINES_TEST_DB=memory` explicite |
+| Contrôle TypeScript du frontend | Réussi |
+| Compilation du frontend en mode réel, `build:live` | Réussie |
+| Publication de l’aperçu Sites privé | Succès confirmé par le service de déploiement |
+| Parcours navigateur sur la démonstration compilée | Fiche de Joseph, création d’une personne temporaire et ajout du lien parental avec Joseph observés |
+| Simulation d’un compte familial | Une seule famille visible ; aucune navigation vers les autres tenants |
+| Affichage mobile simulé | Vérification finale dans une iframe de **390 × 844 px**, sans débordement horizontal de la page ; menu ouvrable et refermable |
+| Dernier ajustement du repère fondateur à 100 % de zoom | Observé sur la dernière démonstration compilée : zoom initial de 100 % et carte du fondateur lisible |
+| Recherche et lignée, navigateur headless | Raccourci `/`, recherche de Joseph Kambala, vue des ascendants et largeur 390 × 844 px vérifiés sans erreur console |
+| Déconnexion centrale et familiale | Boutons nommés visibles et parcours jusqu’à l’écran de connexion vérifiés dans Chrome headless à 390 × 844 px, sans débordement ni erreur console |
+| Affichage/masquage du mot de passe | Icône œil testée au clavier et au clic à 390 × 844 px ; valeur conservée pendant le basculement puis effacée au changement de session |
+| Nettoyage des anciens espaces locaux | « Famille paternelle » et « Famille maternelle » confirmées vides puis supprimées avec leurs deux adhésions centrales résiduelles ; **0 restante** |
+| Ordre des enfants | Fratries classées de l’aîné au plus jeune par leur propre date de naissance ; partenaire plus âgé, ascendance du partenaire, nombres différents de descendants et date inconnue couverts par un test de régression |
+| Statistiques familiales | Total, hommes, femmes, autres, vivants et décédés affichés dans « Les membres » ; genres non précisés signalés séparément et isolation par famille testée |
+| Préproduction Render/Vercel | Guide source et PDF de 12 pages générés ; proxy Vercel `/api` et générateur privé `.env.preprod` préparés, sans connexion réelle aux fournisseurs |
+| Configuration Atlas locale | URI `mongodb+srv` détectée ; Compose corrigé pour la respecter et contrôle des valeurs modèles ajouté. La connexion n’est pas encore validable car `<db_password>` est toujours présent dans le fichier privé |
+
+Les tests HTTP utilisent la véritable application Express avec un adaptateur de base en mémoire et un stockage média simulé. Ils ne valident pas la persistance d’un serveur MongoDB réel. Le détail des résultats et de leurs limites figure dans [docs/VALIDATION.md](docs/VALIDATION.md).
+
+## Aperçu disponible
+
+L’aperçu privé est publié à cette adresse :
+
+[Racines — Notre maison de famille](https://racines-maison-famille-alex.simisinta-officiel.chatgpt.site)
+
+Le navigateur a constaté l’écran d’authentification de l’hébergement privé. La session disponible n’a pas franchi cet écran ; les parcours applicatifs ont été vérifiés séparément sur la démonstration compilée.
+
+## Vérifications restant à exécuter dans un environnement adapté
+
+- Démarrage de l’ensemble Docker et persistance effective dans les volumes.
+- Tests API sur un vrai MongoDB. Le binaire MongoDB 8 a échoué sur la topologie CPU de l’hôte ; le binaire MongoDB 7 a rencontré une opération non autorisée.
+- Exécution de la CI configurée avec un service MongoDB réel.
+- Remplacement local du marqueur `<db_password>`, autorisation réseau de l’hôte puis validation avec `npm run check:db` sur le cluster Atlas choisi ; import/lecture privés dans le bucket R2 choisi.
+- Création effective des projets Render/Vercel, confirmation de leurs URL et recette du proxy externe `/api`.
+- Recette du portail réel avec un compte central, deux administrateurs familiaux et les identifiants d’intégration de préproduction.
+
+## Limites de cette version
+
+Les mutations du graphe utilisent un verrou MongoDB à durée limitée. Plusieurs écritures peuvent participer à une même opération ; elles ne forment pas une transaction globale. Une panne entre deux écritures peut demander une réconciliation. Il n’existe pas non plus de transaction commune à MongoDB et au stockage des photos.
+
+La limitation de débit est conservée en mémoire par processus API. Une installation avec plusieurs processus nécessite une stratégie coordonnée. Aucun Redis n’est requis par ce starter.
+
+En développement via Nuxt, l’en-tête `X-Forwarded-For` ajouté par Nitro reste volontairement ignoré par Express : `TRUST_PROXY=0` évite qu’un client choisisse sa clé de limitation. Derrière le Caddy fourni, l’API n’est pas exposée directement et `TRUST_PROXY=1` déclare l’unique saut de confiance.
+
+La création d’une famille et de l’invitation initiale emploie une compensation applicative : si l’invitation échoue, la famille nouvellement créée est retirée. Ce n’est pas une transaction MongoDB globale. Les deux anciens espaces « Famille paternelle » et « Famille maternelle » ont été retirés de la base locale de travail après vérification de leur vacuité. Ce nettoyage n’est pas appliqué automatiquement à une autre installation ancienne.
+
+Le dessin vise les arbres familiaux du MVP. Les très grands arbres et les généalogies comportant de nombreuses branches entrecroisées demandent une évolution du placement et de la navigation. Les unions inhabituelles qui empêchent un rang commun sont conservées et dessinées avec des rangs individuels.
+
+L’envoi automatique d’e-mails et la récupération autonome de mot de passe dans le portail ne sont pas inclus. Les invitations sont à transmettre manuellement ; une commande opérateur est fournie pour réinitialiser un mot de passe. Les autres évolutions sont décrites dans [BACKLOG.md](BACKLOG.md).
