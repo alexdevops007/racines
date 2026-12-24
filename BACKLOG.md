@@ -15,6 +15,9 @@
 - Proxy Nuxt local compatible avec le limiteur Express sans faire confiance à une adresse cliente déclarée ; saut Caddy explicite en déploiement.
 - Documentation, compilation, tests ciblés et aperçu Sites privé.
 - Guide source et PDF pour une préproduction Render/Vercel, réécriture API de même origine et génération locale sécurisée de `.env.preprod`.
+- Interface français/anglais/lingala avec français par défaut, routes `/fr`, `/en`, `/ln`, préférence navigateur persistante et données familiales inchangées au changement de langue.
+- Mode grand écran accessible pour l’arbre privé et public, avec plein écran natif si disponible, vue de secours et sortie par `Échap`.
+- Impression de l’arbre privé ou public en PDF vectoriel A4 paysage, pagination automatique, repères de feuilles et cartes jamais coupées.
 
 ## G01 — Histoire familiale réelle
 Remplacer les exemples avec les noms et renseignements fournis par chaque famille. Choisir la racine de chaque arbre, valider les filiations connues et laisser les inconnues vides. Prévoir un référent de confiance par famille. Ce travail demande des renseignements réels, pas un modèle d'IA qui invente des liens.
@@ -23,7 +26,7 @@ Remplacer les exemples avec les noms et renseignements fournis par chaque famill
 Automatiser les sauvegardes chiffrées, tester une restauration Atlas + médias, ajouter supervision des erreurs, réinitialisation de mot de passe par lien à durée limitée, authentification à deux facteurs, révocation de toutes les sessions d'un compte. Ajouter une file d'emails si les invitations doivent être envoyées automatiquement (pas de Redis obligatoire).
 
 ## G03 — Archives et impression
-Import/export GEDCOM 7, export PDF/SVG paginé de l'arbre, liens de sources documentaires, dates approximatives ou inconnues, changement de nom, lieux historiques et notes de fiabilité. L'export JSON du starter n'est pas un export GEDCOM.
+Import/export GEDCOM 7, export SVG grand format destiné à l’imprimeur, liens de sources documentaires, dates approximatives ou inconnues, changement de nom, lieux historiques et notes de fiabilité. L'export JSON du starter n'est pas un export GEDCOM.
 
 ## G04 — Grandes familles
 Pagination côté serveur de l'annuaire et des médias, arbre virtualisé ou vue centrée sur une personne pour plusieurs milliers de fiches, résolution des très grandes parentèles, tests de charge, quotas de stockage. Le starter vise de petites et moyennes familles.

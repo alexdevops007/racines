@@ -14,7 +14,11 @@ flowchart TD
   API --> PHOTO["Photos privées : volume local ou R2"]
 ```
 
-Le frontend est une SPA : il n'incorpore aucune donnée familiale réelle dans le HTML compilé. Les photographies de démonstration et les jeux fictifs sont des ressources illustratives connues, sans lien avec les fiches réelles de production. Les langues et routes de cette version restent simples ; aucun `#` n'est nécessaire pour les pages du portail.
+Le frontend est une SPA : il n'incorpore aucune donnée familiale réelle dans le HTML compilé. Les photographies de démonstration et les jeux fictifs sont des ressources illustratives connues, sans lien avec les fiches réelles de production. Les routes de l’interface portent un préfixe de langue, sans fragment `#` : `/fr`, `/en` et `/ln`, y compris pour les pages publiques et les invitations. Le fallback SPA de Caddy et de Vercel rend chaque URL directement ouvrable.
+
+Le français est la langue initiale et la langue de repli. Une visite sans préfixe reprend la préférence du navigateur conservée pendant un an dans `localStorage` et dans le cookie non sensible `racines_locale`, ou choisit le français si aucune préférence n’existe. L’URL reste prioritaire lorsqu’un préfixe explicite est fourni. Le sélecteur met à jour l’URL, la préférence et l’attribut `lang` du document ; les dates utilisent la locale correspondante.
+
+Cette préférence ne fait pas partie du périmètre d’autorisation et ne modifie aucune donnée métier. Les routes API restent sans locale, les documents MongoDB ne sont pas dupliqués et le changement de langue conserve la même session, le même `familyId` et les mêmes fiches. Les contenus rédigés par les familles restent dans leur langue de saisie ; l’application traduit uniquement son interface et ses libellés.
 
 La configuration MongoDB de production exige une URI et un nom de base explicites. Les marqueurs laissés par le générateur Atlas, notamment `<db_password>`, sont refusés avant l’ouverture réseau. Le Compose local transmet `MONGODB_URI` lorsqu’elle est définie, ce qui permet d’utiliser Atlas sans que l’adresse soit remplacée silencieusement par celle du conteneur MongoDB. La commande `npm run check:db` effectue uniquement un `ping` et ne journalise jamais l’URI privée.
 
@@ -31,6 +35,8 @@ Les personnes sont affichées une fois. Le moteur groupe les partenaires lorsqu'
 La recherche et ses filtres travaillent sur les fiches déjà chargées pour la famille autorisée, jamais sur un index global. Une personne trouvée peut devenir le centre d’une vue de lignée : le domaine parcourt récursivement les liens parent-enfant explicites vers les ascendants, les descendants ou les deux, puis ajoute les partenaires uniquement comme contexte. Cette vue ne transforme jamais une union en filiation et ne traverse aucune relation portant un autre `familyId`. Sur la page publique, le même calcul reçoit seulement le sous-ensemble déjà filtré par l’API publique.
 
 Les statistiques de la page des membres sont calculées sur ce même sous-ensemble familial déjà autorisé, avec une vérification explicite du `familyId`. Elles séparent total, hommes, femmes, autre, genre non précisé, vivants et décédés. La présence d’une date de décès est l’unique indicateur de décès disponible dans ce modèle ; son absence classe actuellement la fiche parmi les vivants.
+
+L’impression PDF ne crée aucune route de lecture supplémentaire. Le frontend reprend uniquement la géométrie et les fiches déjà autorisées dans la vue privée, ou le sous-ensemble déjà publié dans la vue publique. Il les répartit sur une grille de feuilles A4 paysage dont le recouvrement dépasse la largeur et la hauteur d’une carte : chaque personne est donc entièrement contenue sur au moins une feuille, même si elle peut être répétée au bord de deux feuilles. Les connecteurs SVG, les cartes HTML et les textes restent vectoriels dans le PDF. Les portraits ne sont volontairement pas chargés dans l’aperçu, ce qui évite aussi de recopier des médias privés.
 
 Les dates inconnues restent vides ; une date renseignée doit être une vraie date ISO. Le contrôle évite les cycles, les références croisées entre familles, les auto-relations, les doublons, plus de deux parents biologiques, les dates de naissance/décès incohérentes et les unions entre ancêtre et descendant. La qualité historique des liens reste à valider avec les proches.
 
@@ -69,4 +75,4 @@ En développement, Nitro relaie `/api` et ajoute `X-Forwarded-For`, mais Express
 
 Sur la topologie Vercel → Render, `TRUST_PROXY=1` déclare le proxy Render directement connecté. Selon la chaîne `X-Forwarded-For` effectivement observée, la limitation peut voir l’adresse de sortie Vercel plutôt que l’utilisateur final. Il ne faut pas élargir aveuglément la confiance proxy pour corriger cela : mesurer les en-têtes fournis, puis faire évoluer vers une fonction de confiance explicite si une granularité par utilisateur devient nécessaire.
 
-Cette version ne propose ni import GEDCOM, ni export PDF d'arbre, ni workflow de validation des corrections. Le détail des extensions se trouve dans BACKLOG.md. Les tests de livraison et les connexions externes réellement vérifiées sont distingués dans VALIDATION.md.
+Cette version ne propose ni import GEDCOM, ni export SVG grand format destiné à l’imprimeur, ni workflow de validation des corrections. Elle fournit en revanche l’impression PDF A4 paginée de l’arbre affiché. Le détail des extensions se trouve dans BACKLOG.md. Les tests de livraison et les connexions externes réellement vérifiées sont distingués dans VALIDATION.md.

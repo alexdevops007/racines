@@ -35,7 +35,13 @@ Saisir un prénom, un nom, un lieu ou une année dans la recherche, puis affiner
 ## Consulter les chiffres de la famille
 Ouvrir **Les membres** pour voir le total de fiches, les hommes, les femmes, les personnes ayant choisi « Autre », les vivants et les décédés. Une date de décès renseignée place la fiche parmi les personnes décédées ; sans cette date, elle est comptée parmi les vivants. Le genre « Non précisé » est signalé séparément afin de ne pas fausser le compteur « Autres ». Ces chiffres portent uniquement sur la famille ouverte.
 
+## Imprimer l’arbre en PDF
+Ouvrir l’arbre privé ou public, appliquer si nécessaire une recherche, une vue de lignée ou un filtre de génération, puis choisir **Imprimer en PDF** sous l’arbre. L’aperçu répartit automatiquement le graphe en feuilles A4 paysage et répète une carte au bord de deux feuilles lorsque cela évite de la couper. Vérifier les repères de colonne et de rangée, choisir **Imprimer en PDF**, puis l’option d’enregistrement PDF du navigateur. Les noms, dates, cartes et liaisons restent nets au zoom ; aucun portrait privé n’est copié dans le document.
+
 ## Administrer la plateforme et les familles
 Le compte central crée les familles et invite leur premier administrateur depuis une console dédiée. Il ne peut pas sélectionner ni ouvrir leurs arbres privés. Chaque compte familial reste lié à une seule famille ; la séparation ne dépend pas du masquage d'un menu.
 
 L’administrateur familial construit l’arbre, invite les membres et peut publier une vue filtrée. La publication est désactivée par défaut et chaque personne visible doit être choisie explicitement. Les lieux, biographies, récits et photographies restent dans l’espace privé.
+
+## Consulter la plateforme dans sa langue
+Une personne ouvre la plateforme en français par défaut, puis choisit English ou Lingála. L’URL passe respectivement sous `/en` ou `/ln` et la préférence est reprise à la visite suivante. Elle continue à consulter la même famille et les mêmes fiches : les contenus saisis ne sont ni copiés ni traduits automatiquement, et l’isolation du tenant reste contrôlée par l’API.

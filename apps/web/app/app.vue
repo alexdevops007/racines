@@ -50,6 +50,21 @@ import {
   getGenerationCount,
   getFamilyMemberStats,
 } from "@racines/domain";
+const i18n = useAppLocale();
+const { initializeLocale, intlLocale, locale, localePath, t } = i18n;
+initializeLocale();
+useHead(() => ({
+  title: `RACINES — ${t("Notre maison de famille")}`,
+  htmlAttrs: { lang: locale.value },
+  meta: [
+    {
+      name: "description",
+      content: t(
+        "Un espace intime pour ceux qui comptent. Votre famille, ses liens, ses souvenirs.",
+      ),
+    },
+  ],
+}));
 const app = useFamilyApp();
 const {
   demo,
@@ -75,7 +90,8 @@ const {
 } = app;
 const publicSlug = ref("");
 if (import.meta.client) {
-  const match = window.location.pathname.match(/^\/public\/([^/]+)\/?$/);
+  const path = window.location.pathname.replace(/^\/(?:fr|en|ln)(?=\/|$)/, "") || "/";
+  const match = path.match(/^\/public\/([^/]+)\/?$/);
   const encodedSlug = match?.[1];
   if (encodedSlug)
     try {
@@ -110,14 +126,16 @@ watch(user, () => {
   authForm.value.password = "";
   showAuthPassword.value = false;
 });
-const navItems = [
-  { id: "tree", label: "Arbre généalogique", icon: GitBranch },
-  { id: "people", label: "Les membres", icon: Users },
-  { id: "history", label: "Notre histoire", icon: BookOpen },
-  { id: "gallery", label: "Souvenirs", icon: Images },
-];
+const navItems = computed(() => [
+  { id: "tree", label: t("Arbre généalogique"), icon: GitBranch },
+  { id: "people", label: t("Les membres"), icon: Users },
+  { id: "history", label: t("Notre histoire"), icon: BookOpen },
+  { id: "gallery", label: t("Souvenirs"), icon: Images },
+]);
 const currentTitle = computed(
-  () => navItems.find((n) => n.id === section.value)?.label || "Administration",
+  () =>
+    navItems.value.find((n) => n.id === section.value)?.label ||
+    t("Administration"),
 );
 const selectedPerson = computed(() =>
   persons.value.find((p) => p.id === selectedId.value),
@@ -146,7 +164,9 @@ const filteredPersons = computed(() =>
         finderPersonIds.value === null ||
         finderPersonIds.value.includes(person.id),
     )
-    .sort((a, b) => personName(a).localeCompare(personName(b), "fr")),
+    .sort((a, b) =>
+      personName(a).localeCompare(personName(b), intlLocale.value),
+    ),
 );
 const sortedStories = computed(() =>
   [...stories.value].sort((a, b) =>
@@ -168,7 +188,7 @@ const parentRelations = computed(() =>
 const compareByBirth = (a: any, b: any) =>
   String(a?.birthDate || "9999").localeCompare(
     String(b?.birthDate || "9999"),
-  ) || personName(a).localeCompare(personName(b), "fr");
+  ) || personName(a).localeCompare(personName(b), intlLocale.value);
 const childRelations = computed(() =>
   parentLinks.value
     .filter((l) => l.parentId === selectedId.value)
@@ -191,59 +211,61 @@ const partnerRelations = computed(() =>
     }))
     .filter((r) => r.person),
 );
-const roleNames: Record<string, string> = {
-  admin: "Administrateur",
-  editor: "Contributeur",
-  viewer: "Lecteur",
-};
-const categoryNames: Record<string, string> = {
-  origins: "Nos origines",
-  milestone: "Grand moment",
-  memory: "Souvenir",
-};
-const unionNames: Record<string, string> = {
-  married: "Mariage",
-  partnered: "Union",
-  separated: "Séparation",
-  divorced: "Divorce",
-  widowed: "Veuvage",
-};
-const relationNames: Record<string, string> = {
-  biological: "Filiation",
-  adoptive: "Adoption",
-  guardian: "Tutelle",
-};
-const pageCopy: Record<
+const roleNames = computed<Record<string, string>>(() => ({
+  admin: t("Administrateur"),
+  editor: t("Contributeur"),
+  viewer: t("Lecteur"),
+}));
+const categoryNames = computed<Record<string, string>>(() => ({
+  origins: t("Nos origines"),
+  milestone: t("Grand moment"),
+  memory: t("Souvenir"),
+}));
+const unionNames = computed<Record<string, string>>(() => ({
+  married: t("Mariage"),
+  partnered: t("Union"),
+  separated: t("Séparation"),
+  divorced: t("Divorce"),
+  widowed: t("Veuvage"),
+}));
+const relationNames = computed<Record<string, string>>(() => ({
+  biological: t("Filiation"),
+  adoptive: t("Adoption"),
+  guardian: t("Tutelle"),
+}));
+const pageCopy = computed<Record<
   string,
   { eyebrow: string; title: string; text: string }
-> = {
+>>(() => ({
   tree: {
-    eyebrow: "LES LIENS QUI NOUS UNISSENT",
-    title: "Nos racines, notre histoire.",
-    text: "Un lieu pour retrouver les nôtres, transmettre nos souvenirs et faire vivre chaque génération.",
+    eyebrow: t("LES LIENS QUI NOUS UNISSENT"),
+    title: t("Nos racines, notre histoire."),
+    text: t("Un lieu pour retrouver les nôtres, transmettre nos souvenirs et faire vivre chaque génération."),
   },
   people: {
-    eyebrow: "CHAQUE VISAGE, UNE HISTOIRE",
-    title: "Une famille. Mille parcours.",
-    text: "Retrouvez les proches qui font notre richesse et découvrez ce qui nous relie.",
+    eyebrow: t("CHAQUE VISAGE, UNE HISTOIRE"),
+    title: t("Une famille. Mille parcours."),
+    text: t("Retrouvez les proches qui font notre richesse et découvrez ce qui nous relie."),
   },
   history: {
-    eyebrow: "LA MÉMOIRE EN PARTAGE",
-    title: "D’où nous venons.",
-    text: "Les récits, les lieux et les petits instants qui construisent notre grande histoire.",
+    eyebrow: t("LA MÉMOIRE EN PARTAGE"),
+    title: t("D’où nous venons."),
+    text: t("Les récits, les lieux et les petits instants qui construisent notre grande histoire."),
   },
   gallery: {
-    eyebrow: "CES INSTANTS QUI RESTENT",
-    title: "Nos souvenirs précieux.",
-    text: "Des portraits aux moments partagés, une mémoire vivante à transmettre.",
+    eyebrow: t("CES INSTANTS QUI RESTENT"),
+    title: t("Nos souvenirs précieux."),
+    text: t("Des portraits aux moments partagés, une mémoire vivante à transmettre."),
   },
   admin: {
-    eyebrow: "PRENDRE SOIN DE NOTRE ESPACE",
-    title: "La famille, en confiance.",
-    text: "Invitez vos proches, choisissez leurs droits et veillez sur votre espace familial.",
+    eyebrow: t("PRENDRE SOIN DE NOTRE ESPACE"),
+    title: t("La famille, en confiance."),
+    text: t("Invitez vos proches, choisissez leurs droits et veillez sur votre espace familial."),
   },
-};
-const page = computed(() => pageCopy[section.value] || pageCopy.tree!);
+}));
+const page = computed(
+  () => pageCopy.value[section.value] || pageCopy.value.tree!,
+);
 function navigate(id: string) {
   section.value = id;
   search.value = "";
@@ -360,12 +382,12 @@ function actionPrimary() {
 }
 const primaryLabel = computed(() =>
   section.value === "history"
-    ? "Écrire un récit"
+    ? t("Écrire un récit")
     : section.value === "gallery"
-      ? "Ajouter des photos"
+      ? t("Ajouter des photos")
       : section.value === "admin"
-        ? "Inviter un proche"
-        : "Ajouter un proche",
+        ? t("Inviter un proche")
+        : t("Ajouter un proche"),
 );
 async function perform(callback: () => Promise<any>, close = true) {
   if (busy.value) return;
@@ -396,7 +418,7 @@ async function submitPerson() {
         selectedId.value = p.id;
         detailOpen.value = true;
         throw new Error(
-          `La fiche est créée, mais le lien n’a pas pu être ajouté. Fermez cette fenêtre puis ajoutez le lien depuis sa fiche : ${e.message}`,
+          `${t("La fiche est créée, mais le lien n’a pas pu être ajouté. Ajoutez le lien depuis sa fiche.")} ${e.message}`,
         );
       }
     }
@@ -407,7 +429,7 @@ async function submitPerson() {
 async function submitRelation() {
   await perform(async () => {
     if (!form.value.personId)
-      throw new Error("Choisissez une personne à relier.");
+      throw new Error(t("Choisissez une personne à relier."));
     if (form.value.type === "union")
       await app.addUnion({
         partnerIds: [selectedId.value, form.value.personId],
@@ -440,7 +462,7 @@ async function submitStory() {
 }
 async function submitUpload() {
   await perform(async () => {
-    if (!uploadFile.value) throw new Error("Choisissez une photo à ajouter.");
+    if (!uploadFile.value) throw new Error(t("Choisissez une photo à ajouter."));
     await app.uploadMedia(
       uploadFile.value,
       form.value.title,
@@ -461,7 +483,7 @@ async function submitInvitation() {
   await perform(async () => {
     const result = await app.invite(form.value.email, form.value.role);
     invitationExpiresAt.value = result.invitation.expiresAt;
-    invitationResult.value = `${window.location.origin}/?invitation=${encodeURIComponent(result.token)}`;
+    invitationResult.value = `${window.location.origin}${localePath("/")}?invitation=${encodeURIComponent(result.token)}`;
   }, false);
 }
 async function submitFamily() {
@@ -472,9 +494,9 @@ async function submitFamily() {
 async function copyInvite() {
   try {
     await navigator.clipboard.writeText(invitationResult.value);
-    app.notify("Le lien a été copié.");
+    app.notify(t("Le lien a été copié."));
   } catch {
-    app.notify("Sélectionnez le lien pour le copier manuellement.");
+    app.notify(t("Sélectionnez le lien pour le copier manuellement."));
   }
 }
 async function confirmAction() {
@@ -524,11 +546,11 @@ async function onLogin() {
   }
 }
 function dateLabel(date: string) {
-  if (!date) return "Une date à raconter";
+  if (!date) return t("Une date à raconter");
   const d = new Date(date.length === 10 ? date + "T12:00:00" : date);
   return Number.isNaN(d.getTime())
-    ? "Une date à raconter"
-    : new Intl.DateTimeFormat("fr-FR", {
+    ? t("Une date à raconter")
+    : new Intl.DateTimeFormat(intlLocale.value, {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -550,7 +572,7 @@ function eventLabel(action: string) {
     "membership.deleted": "Un accès a été retiré",
     "family.updated": "L’espace a été mis à jour",
   };
-  return map[action] || "Une modification a été enregistrée";
+  return t(map[action] || "Une modification a été enregistrée");
 }
 function searchShortcut(event: KeyboardEvent) {
   if (
@@ -564,12 +586,14 @@ function searchShortcut(event: KeyboardEvent) {
 }
 onBeforeUnmount(() => document.removeEventListener("keydown", searchShortcut));
 onMounted(async () => {
+  window.addEventListener("popstate", initializeLocale);
   if (publicSlug.value) return;
   document.addEventListener("keydown", searchShortcut);
   invitationToken.value =
     new URLSearchParams(window.location.search).get("invitation") || "";
   await app.init();
 });
+onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
 </script>
 
 <template>
@@ -577,22 +601,22 @@ onMounted(async () => {
   <div v-else-if="!sessionReady" class="boot-screen">
     <span class="brand-symbol"><Leaf :size="30" /></span><strong>RACINES</strong
     ><LoaderCircle :size="23" class="spin" />
-    <p>Votre maison de famille se prépare…</p>
+    <p>{{ t("Votre maison de famille se prépare…") }}</p>
   </div>
   <div v-else-if="!user || (invitationToken && !demo)" class="auth-page">
     <aside class="auth-art">
       <div class="brand">
         <span class="brand-symbol"><Leaf :size="28" /></span>
-        <div><strong>RACINES</strong><span>Notre maison de famille</span></div>
+        <div><strong>RACINES</strong><span>{{ t("Notre maison de famille") }}</span></div>
+        <LocaleSwitcher />
       </div>
       <div class="auth-copy">
-        <span class="eyebrow">UN HÉRITAGE QUI NOUS RASSEMBLE</span>
+        <span class="eyebrow">{{ t("UN HÉRITAGE QUI NOUS RASSEMBLE") }}</span>
         <h1>
-          Les racines nous unissent.<br />Les histoires nous font grandir.
+          {{ t("Les racines nous unissent. Les histoires nous font grandir.") }}
         </h1>
         <p>
-          Un espace intime pour ceux qui comptent. Votre famille, ses liens, ses
-          souvenirs.
+          {{ t("Un espace intime pour ceux qui comptent. Votre famille, ses liens, ses souvenirs.") }}
         </p>
         <div class="auth-illustration" aria-hidden="true">
           <div class="auth-person"><Heart /></div>
@@ -604,8 +628,7 @@ onMounted(async () => {
         </div>
       </div>
       <span class="auth-private"
-        ><LockKeyhole :size="15" />Un espace privé, sur invitation
-        uniquement</span
+        ><LockKeyhole :size="15" />{{ t("Un espace privé, sur invitation uniquement") }}</span
       >
     </aside>
     <main class="auth-main">
@@ -614,34 +637,34 @@ onMounted(async () => {
         <h2>
           {{
             invitationToken
-              ? "Bienvenue dans la famille."
-              : "Heureux de vous retrouver."
+              ? t("Bienvenue dans la famille.")
+              : t("Heureux de vous retrouver.")
           }}
         </h2>
         <p>
           {{
             invitationToken
-              ? "Choisissez votre nom et votre mot de passe pour accepter cette invitation."
-              : "Connectez-vous pour retrouver votre espace familial."
+              ? t("Choisissez votre nom et votre mot de passe pour accepter cette invitation.")
+              : t("Connectez-vous pour retrouver votre espace familial.")
           }}
         </p>
         <form @submit.prevent="onLogin">
           <label v-if="invitationToken"
-            >Votre nom<input
+            >{{ t("Votre nom") }}<input
               v-model="authForm.name"
               autocomplete="name"
               required
               maxlength="100"
-              placeholder="Prénom et nom" /></label
+              :placeholder="t('Prénom et nom')" /></label
           ><label v-else
-            >Adresse e-mail<input
+            >{{ t("Adresse e-mail") }}<input
               v-model="authForm.email"
               type="email"
               autocomplete="email"
               required
               placeholder="vous@exemple.fr" /></label
           ><label
-            >Mot de passe
+            >{{ t("Mot de passe") }}
             <span class="auth-password-field">
               <input
                 v-model="authForm.password"
@@ -653,8 +676,8 @@ onMounted(async () => {
                 required
                 :placeholder="
                   invitationToken
-                    ? '12 caractères minimum'
-                    : 'Votre mot de passe'
+                    ? t('12 caractères minimum')
+                    : t('Votre mot de passe')
                 "
               />
               <button
@@ -662,14 +685,14 @@ onMounted(async () => {
                 type="button"
                 :aria-label="
                   showAuthPassword
-                    ? 'Masquer le mot de passe'
-                    : 'Afficher le mot de passe'
+                    ? t('Masquer le mot de passe')
+                    : t('Afficher le mot de passe')
                 "
                 :aria-pressed="showAuthPassword"
                 :title="
                   showAuthPassword
-                    ? 'Masquer le mot de passe'
-                    : 'Afficher le mot de passe'
+                    ? t('Masquer le mot de passe')
+                    : t('Afficher le mot de passe')
                 "
                 @click="showAuthPassword = !showAuthPassword"
               >
@@ -684,21 +707,20 @@ onMounted(async () => {
           <button class="btn primary full" :disabled="busy">
             <LoaderCircle v-if="busy" :size="17" class="spin" />{{
               invitationToken
-                ? "Rejoindre ma famille"
-                : "Entrer dans mon espace"
+                ? t("Rejoindre ma famille")
+                : t("Entrer dans mon espace")
             }}
           </button>
         </form>
         <p class="auth-help">
-          <CircleHelp :size="15" />Pour obtenir un accès ou réinitialiser votre
-          mot de passe, contactez l’administrateur de votre famille.
+          <CircleHelp :size="15" />{{ t("Pour obtenir un accès ou réinitialiser votre mot de passe, contactez l’administrateur de votre famille.") }}
         </p>
         <button v-if="demo" class="btn quiet full" @click="app.init">
-          Revenir à la démonstration
+          {{ t("Revenir à la démonstration") }}
         </button>
       </div>
       <span class="auth-footer"
-        >Chaque famille mérite un lieu pour se raconter.</span
+        >{{ t("Chaque famille mérite un lieu pour se raconter.") }}</span
       >
     </main>
   </div>
@@ -717,22 +739,22 @@ onMounted(async () => {
     <aside class="sidebar" :class="{ 'sidebar-open': mobileNav }">
       <div class="brand">
         <span class="brand-symbol"><Leaf :size="26" /></span>
-        <div><strong>RACINES</strong><span>Notre maison de famille</span></div>
+        <div><strong>RACINES</strong><span>{{ t("Notre maison de famille") }}</span></div>
         <button
           class="icon-btn sidebar-close"
-          aria-label="Fermer le menu"
+          :aria-label="t('Fermer le menu')"
           @click="mobileNav = false"
         >
           <X :size="20" />
         </button>
       </div>
       <div class="family-switch">
-        <span class="sidebar-caption">VOTRE ESPACE FAMILIAL</span>
+        <span class="sidebar-caption">{{ t("VOTRE ESPACE FAMILIAL") }}</span>
         <div class="family-select-wrap">
           <span class="family-emblem"><Sprout :size="21" /></span
           ><select
             :value="familyId"
-            aria-label="Choisir un espace familial"
+            :aria-label="t('Choisir un espace familial')"
             @change="changeFamily(($event.target as HTMLSelectElement).value)"
           >
             <option v-for="f in families" :key="f.id" :value="f.id">
@@ -741,10 +763,10 @@ onMounted(async () => {
           ><ChevronDown :size="15" class="select-chevron" />
         </div>
         <span class="family-side">{{
-          role === "admin" ? "Administration familiale" : "Espace familial privé"
+          role === "admin" ? t("Administration familiale") : t("Espace familial privé")
         }}</span>
       </div>
-      <nav class="main-nav" aria-label="Navigation principale">
+      <nav class="main-nav" :aria-label="t('Navigation principale')">
         <button
           v-for="item in navItems"
           :key="item.id"
@@ -762,36 +784,34 @@ onMounted(async () => {
           :class="{ 'nav-active': section === 'admin' }"
           @click="navigate('admin')"
         >
-          <Settings2 :size="20" /><span>Administration</span>
+          <Settings2 :size="20" /><span>{{ t("Administration") }}</span>
         </button>
       </nav>
       <div class="sidebar-bottom">
         <div class="heritage-note">
           <span class="note-leaf"><Leaf :size="31" /></span>
           <p>
-            Les plus belles histoires<br />se transmettent<br /><em
-              >en famille.</em
-            >
+            {{ t("Les plus belles histoires se transmettent en famille.") }}
           </p>
           <span class="note-line" />
         </div>
         <div class="private-note">
           <ShieldCheck :size="17" />
           <div>
-            <strong>Notre cercle privé</strong
-            ><span>Nos souvenirs restent entre nous.</span>
+            <strong>{{ t("Notre cercle privé") }}</strong
+            ><span>{{ t("Nos souvenirs restent entre nous.") }}</span>
           </div>
         </div>
         <button
           class="sidebar-profile"
           @click="inlineAction(app.logout)"
-          title="Se déconnecter"
+          :title="t('Se déconnecter')"
         >
           <span class="user-avatar">{{ user.name?.slice(0, 1) || "A" }}</span
           ><span
             ><strong>{{ user.name }}</strong
             ><small>{{
-              user.isPlatformAdmin ? "Administrateur central" : roleNames[role]
+              user.isPlatformAdmin ? t("Administrateur central") : roleNames[role]
             }}</small></span
           ><LogOut :size="17" />
         </button>
@@ -802,42 +822,47 @@ onMounted(async () => {
         <div class="breadcrumbs">
           <button
             class="icon-btn mobile-menu"
-            aria-label="Ouvrir le menu"
+            :aria-label="t('Ouvrir le menu')"
             @click="mobileNav = true"
           >
             <Menu :size="22" /></button
-          ><span>Mon espace</span><ChevronRight :size="14" /><strong>{{
+          ><span>{{ t("Mon espace") }}</span><ChevronRight :size="14" /><strong>{{
             currentTitle
           }}</strong>
         </div>
         <div class="topbar-right">
+          <LocaleSwitcher />
           <span class="private-pill"
-            ><LockKeyhole :size="13" />Espace privé</span
+            ><LockKeyhole :size="13" />{{ t("Espace privé") }}</span
           ><span class="topbar-divider" /><span class="user-avatar small">{{
             user.name?.slice(0, 1) || "A"
           }}</span
           ><button
             class="topbar-logout"
             type="button"
-            aria-label="Se déconnecter de l’espace familial"
+            :aria-label="t('Se déconnecter')"
             @click="inlineAction(app.logout)"
           >
-            <LogOut :size="16" /><span>Se déconnecter</span>
+            <LogOut :size="16" /><span>{{ t("Se déconnecter") }}</span>
           </button>
         </div>
       </header>
       <div v-if="demo" class="demo-bar">
-        <span><span class="demo-dot" />Démonstration · personnes fictives</span
+        <span><span class="demo-dot" />{{ t("Démonstration · personnes fictives") }}</span
         ><label
-          ><span>Explorer en tant que</span
+          ><span>{{ t("Explorer en tant que") }}</span
           ><select
             :value="user.id"
-            aria-label="Choisir un rôle de démonstration"
+            :aria-label="t('Explorer en tant que')"
             @change="changeDemoRole"
           >
-            <option value="demo-admin">Administrateur central</option>
-            <option value="demo-kambala">Admin · Famille Kambala</option>
-            <option value="demo-lukusa">Admin · Famille Lukusa</option>
+            <option value="demo-admin">{{ t("Administrateur central") }}</option>
+            <option value="demo-kambala">
+              {{ t("Administrateur") }} · {{ t("Famille {name}", { name: "Kambala" }) }}
+            </option>
+            <option value="demo-lukusa">
+              {{ t("Administrateur") }} · {{ t("Famille {name}", { name: "Lukusa" }) }}
+            </option>
           </select></label
         >
       </div>
@@ -862,8 +887,8 @@ onMounted(async () => {
                 >+{{ Math.max(0, persons.length - 4) }}</span
               >
             </div>
-            <strong>{{ generations }} générations liées</strong
-            ><span>Et tant d’histoires à transmettre</span>
+            <strong>{{ generations }} {{ t("générations liées") }}</strong
+            ><span>{{ t("Et tant d’histoires à transmettre") }}</span>
           </div>
           <button
             v-else-if="canEdit"
@@ -877,37 +902,37 @@ onMounted(async () => {
           <Info :size="20" />
           <p>{{ error }}</p>
           <button class="btn small-btn" @click="app.loadFamily">
-            Réessayer
+            {{ t("Réessayer") }}
           </button>
         </div>
         <div v-if="!family && !loading" class="empty-state">
           <ShieldCheck :size="36" />
-          <h2>Votre espace se prépare.</h2>
-          <p>Un administrateur doit vous rattacher à votre famille.</p>
+          <h2>{{ t("Votre espace se prépare.") }}</h2>
+          <p>{{ t("Un administrateur doit vous rattacher à votre famille.") }}</p>
         </div>
         <template v-if="family">
           <div v-if="section === 'tree'" class="tree-page">
             <div class="family-summary">
               <div>
                 <Users :size="18" /><strong>{{ persons.length }}</strong
-                ><span>membres de la famille</span>
+                ><span>{{ t("membres de la famille") }}</span>
               </div>
               <i />
               <div>
                 <Layers3 :size="18" /><strong>{{ generations }}</strong
-                ><span>générations</span>
+                ><span>{{ t("générations") }}</span>
               </div>
               <i />
               <div>
                 <Heart :size="18" /><strong>{{ unions.length }}</strong
-                ><span>unions</span>
+                ><span>{{ t("unions") }}</span>
               </div>
               <span class="summary-spacer" /><button
                 v-if="canAdmin"
                 class="text-action"
                 @click="openModal('family')"
               >
-                <Settings2 :size="16" />Réglages de l’arbre
+                <Settings2 :size="16" />{{ t("Réglages de l’arbre") }}
               </button>
             </div>
             <div class="section-toolbar member-search-toolbar">
@@ -928,17 +953,18 @@ onMounted(async () => {
                   class="btn secondary export-btn"
                   @click="inlineAction(app.exportFamily)"
                 >
-                  <Download :size="17" /><span>Exporter</span></button
+                  <Download :size="17" /><span>{{ t("Exporter") }}</span></button
                 ><button
                   v-if="canEdit"
                   class="btn primary"
                   @click="openModal('person')"
                 >
-                  <Plus :size="18" />Ajouter un proche
+                  <Plus :size="18" />{{ t("Ajouter un proche") }}
                 </button>
               </div>
             </div>
             <FamilyTree
+              :family-name="family?.name"
               :persons="persons"
               :unions="unions"
               :parent-links="parentLinks"
@@ -956,7 +982,7 @@ onMounted(async () => {
                   class="btn primary"
                   @click="openModal('person')"
                 >
-                  <Plus :size="17" />Commencer notre arbre
+                  <Plus :size="17" />{{ t("Commencer notre arbre") }}
                 </button></template
               ></FamilyTree
             >
@@ -965,16 +991,16 @@ onMounted(async () => {
                 <span class="quote-icon"><Quote :size="24" /></span>
                 <div>
                   <span class="section-eyebrow"
-                    >LA MÉMOIRE DE NOTRE FAMILLE</span
+                    >{{ t("LA MÉMOIRE DE NOTRE FAMILLE") }}</span
                   >
                   <p>
                     {{
                       family.description ||
-                      "Nos liens dessinent un héritage vivant. Prenons le temps de le raconter."
+                      t("Nos liens dessinent un héritage vivant. Prenons le temps de le raconter.")
                     }}
                   </p>
                   <button class="text-action" @click="navigate('history')">
-                    <BookOpen :size="15" />Découvrir notre histoire
+                    <BookOpen :size="15" />{{ t("Découvrir notre histoire") }}
                   </button>
                 </div>
                 <span class="watermark-leaf"><Leaf :size="82" /></span>
@@ -982,16 +1008,15 @@ onMounted(async () => {
               <article class="contribute-note">
                 <span class="small-icon peach"><Heart :size="20" /></span>
                 <div>
-                  <h3>Un souvenir à partager ?</h3>
+                  <h3>{{ t("Un souvenir à partager ?") }}</h3>
                   <p>
-                    Une anecdote, une photo, un prénom… Chaque détail enrichit
-                    notre histoire.
+                    {{ t("Une anecdote, une photo, un prénom… Chaque détail enrichit notre histoire.") }}
                   </p>
                   <button
                     class="text-action"
                     @click="canEdit ? openModal('story') : navigate('history')"
                   >
-                    {{ canEdit ? "Écrire un récit" : "Lire les récits"
+                    {{ canEdit ? t("Écrire un récit") : t("Lire les récits")
                     }}<Pencil v-if="canEdit" :size="14" />
                   </button>
                 </div>
@@ -1002,42 +1027,42 @@ onMounted(async () => {
             <div class="family-stats" aria-labelledby="family-stats-title">
               <div class="family-stats-heading">
                 <div>
-                  <span class="section-eyebrow">EN QUELQUES CHIFFRES</span>
-                  <h2 id="family-stats-title">La famille aujourd’hui</h2>
+                  <span class="section-eyebrow">{{ t("EN QUELQUES CHIFFRES") }}</span>
+                  <h2 id="family-stats-title">{{ t("La famille aujourd’hui") }}</h2>
                 </div>
                 <p v-if="memberStats.unspecified">
-                  Genre non précisé : {{ memberStats.unspecified }}
+                  {{ t("Genre non précisé") }} : {{ memberStats.unspecified }}
                 </p>
               </div>
               <dl class="family-stats-grid" aria-live="polite">
                 <div class="family-stat stat-members">
                   <span aria-hidden="true"><Users :size="20" /></span>
-                  <dt>Membres</dt>
+                  <dt>{{ t("Membres") }}</dt>
                   <dd>{{ memberStats.total }}</dd>
                 </div>
                 <div class="family-stat stat-men">
                   <span aria-hidden="true"><Mars :size="20" /></span>
-                  <dt>Hommes</dt>
+                  <dt>{{ t("Hommes") }}</dt>
                   <dd>{{ memberStats.male }}</dd>
                 </div>
                 <div class="family-stat stat-women">
                   <span aria-hidden="true"><Venus :size="20" /></span>
-                  <dt>Femmes</dt>
+                  <dt>{{ t("Femmes") }}</dt>
                   <dd>{{ memberStats.female }}</dd>
                 </div>
                 <div class="family-stat stat-other">
                   <span aria-hidden="true"><CircleDot :size="20" /></span>
-                  <dt>Autres</dt>
+                  <dt>{{ t("Autres") }}</dt>
                   <dd>{{ memberStats.other }}</dd>
                 </div>
                 <div class="family-stat stat-living">
                   <span aria-hidden="true"><HeartPulse :size="20" /></span>
-                  <dt>Vivants</dt>
+                  <dt>{{ t("Vivants") }}</dt>
                   <dd>{{ memberStats.living }}</dd>
                 </div>
                 <div class="family-stat stat-deceased">
                   <span aria-hidden="true"><Ribbon :size="20" /></span>
-                  <dt>Décédés</dt>
+                  <dt>{{ t("Décédés") }}</dt>
                   <dd>{{ memberStats.deceased }}</dd>
                 </div>
               </dl>
@@ -1057,8 +1082,8 @@ onMounted(async () => {
             />
             <div v-if="!filteredPersons.length" class="empty-state">
               <Users :size="34" />
-              <h3>Aucun membre trouvé.</h3>
-              <p>Essayez un autre nom ou ajoutez votre premier proche.</p>
+              <h3>{{ t("Aucun membre trouvé.") }}</h3>
+              <p>{{ t("Essayez un autre nom ou ajoutez votre premier proche.") }}</p>
             </div>
             <div class="people-grid">
               <button
@@ -1072,7 +1097,7 @@ onMounted(async () => {
                     class="person-mini-tag"
                     :class="p.deathDate ? 'tag-muted' : 'tag-lavender'"
                     >{{
-                      p.deathDate ? "En notre mémoire" : "Notre famille"
+                      p.deathDate ? t("En notre mémoire") : t("Notre famille")
                     }}</span
                   ><span class="member-detail-icon"
                     ><ChevronRight :size="17"
@@ -1080,9 +1105,9 @@ onMounted(async () => {
                 </div>
                 <Portrait :person="p" :src="app.photoUrl(p)" size="large" />
                 <h3>{{ personName(p) }}</h3>
-                <p>{{ p.occupation || "Une histoire à découvrir" }}</p>
+                <p>{{ p.occupation || t("Une histoire à découvrir") }}</p>
                 <div class="member-card-meta">
-                  <span><CalendarDays :size="14" />{{ lifeDates(p) }}</span
+                  <span><CalendarDays :size="14" />{{ lifeDates(p, locale) }}</span
                   ><span v-if="p.location || p.birthPlace"
                     ><MapPin :size="14" />{{ p.location || p.birthPlace }}</span
                   >
@@ -1093,12 +1118,12 @@ onMounted(async () => {
           <section v-else-if="section === 'history'" class="history-page">
             <article class="origins-card">
               <div>
-                <span class="eyebrow">DE GÉNÉRATION EN GÉNÉRATION</span>
+                <span class="eyebrow">{{ t("DE GÉNÉRATION EN GÉNÉRATION") }}</span>
                 <h2>{{ family.name }}</h2>
                 <p class="preserve-lines">
                   {{
                     family.history ||
-                    "Notre histoire attend d’être racontée. Partagez les origines de votre famille, ses valeurs et les lieux qui vous rassemblent."
+                    t("Notre histoire attend d’être racontée. Partagez les origines de votre famille, ses valeurs et les lieux qui vous rassemblent.")
                   }}
                 </p>
                 <button
@@ -1106,19 +1131,19 @@ onMounted(async () => {
                   class="btn secondary"
                   @click="openModal('family')"
                 >
-                  <Pencil :size="16" />Enrichir notre histoire
+                  <Pencil :size="16" />{{ t("Enrichir notre histoire") }}
                 </button>
               </div>
               <div class="origins-art" aria-hidden="true">
                 <Leaf :size="120" /><span
-                  >Les racines d’hier.<br />Les liens de demain.</span
+                  >{{ t("Les racines d’hier. Les liens de demain.") }}</span
                 >
               </div>
             </article>
             <div class="section-title">
               <div>
-                <h2>Le fil de nos souvenirs</h2>
-                <p>Les moments qui nous ont façonnés.</p>
+                <h2>{{ t("Le fil de nos souvenirs") }}</h2>
+                <p>{{ t("Les moments qui nous ont façonnés.") }}</p>
               </div>
               <span class="count-badge"
                 >{{ stories.length }} récit{{
@@ -1128,17 +1153,16 @@ onMounted(async () => {
             </div>
             <div v-if="!stories.length" class="empty-state">
               <BookOpen :size="36" />
-              <h3>Le premier chapitre reste à écrire.</h3>
+              <h3>{{ t("Le premier chapitre reste à écrire.") }}</h3>
               <p>
-                Racontez un souvenir, un grand moment ou les origines de votre
-                famille.
+                {{ t("Racontez un souvenir, un grand moment ou les origines de votre famille.") }}
               </p>
               <button
                 v-if="canEdit"
                 class="btn primary"
                 @click="openModal('story')"
               >
-                <Plus :size="17" />Écrire notre premier récit
+                <Plus :size="17" />{{ t("Écrire notre premier récit") }}
               </button>
             </div>
             <div class="timeline">
@@ -1148,7 +1172,7 @@ onMounted(async () => {
                 class="story-card"
               >
                 <div class="timeline-marker">
-                  <span>{{ story.date?.slice(0, 4) || "Mémoire" }}</span
+                  <span>{{ story.date?.slice(0, 4) || t("Mémoire") }}</span
                   ><i />
                 </div>
                 <div class="story-content">
@@ -1156,18 +1180,18 @@ onMounted(async () => {
                     <span
                       class="person-mini-tag"
                       :class="index % 2 ? 'tag-peach' : 'tag-lavender'"
-                      >{{ categoryNames[story.category] || "Souvenir" }}</span
+                      >{{ categoryNames[story.category] || t("Souvenir") }}</span
                     ><span>{{ dateLabel(story.date) }}</span>
                     <div v-if="canEdit" class="story-actions">
                       <button
                         class="icon-btn"
-                        :aria-label="`Modifier ${story.title}`"
+                        :aria-label="t('Modifier {name}', { name: story.title })"
                         @click="openModal('story', story)"
                       >
                         <Pencil :size="16" /></button
                       ><button
                         class="icon-btn"
-                        :aria-label="`Supprimer ${story.title}`"
+                        :aria-label="t('Supprimer {name}', { name: story.title })"
                         @click="
                           openModal('confirm', {
                             type: 'story',
@@ -1190,14 +1214,13 @@ onMounted(async () => {
             <div class="gallery-intro">
               <span class="small-icon peach"><Camera :size="22" /></span>
               <div>
-                <h2>Le livre des moments partagés</h2>
+                <h2>{{ t("Le livre des moments partagés") }}</h2>
                 <p>
-                  Les photos de cette famille sont accessibles uniquement à ses
-                  membres.
+                  {{ t("Les photos de cette famille sont accessibles uniquement à ses membres.") }}
                 </p>
               </div>
               <span class="count-badge"
-                >{{ media.length }} photo{{ media.length > 1 ? "s" : "" }}</span
+                >{{ media.length }} {{ t(media.length > 1 ? "photos" : "photo") }}</span
               >
             </div>
             <div v-if="media.length" class="gallery-grid">
@@ -1224,24 +1247,23 @@ onMounted(async () => {
                 ><span><Heart :size="34" /></span
                 ><span><Camera :size="36" /></span>
               </div>
-              <h3>Faisons une place à nos souvenirs.</h3>
+              <h3>{{ t("Faisons une place à nos souvenirs.") }}</h3>
               <p>
-                Un mariage, un repas du dimanche, un sourire.<br />Commencez
-                votre collection de moments précieux.
+                {{ t("Un mariage, un repas du dimanche, un sourire. Commencez votre collection de moments précieux.") }}
               </p>
               <button
                 v-if="canEdit"
                 class="btn primary"
                 @click="openModal('upload')"
               >
-                <ImagePlus :size="18" />Ajouter ma première photo
+                <ImagePlus :size="18" />{{ t("Ajouter ma première photo") }}
               </button>
             </div>
             <template v-if="demo && portraits.length"
               ><div class="section-title">
                 <div>
-                  <h2>Les visages de l’arbre</h2>
-                  <p>Portraits fictifs illustrant la démonstration.</p>
+                  <h2>{{ t("Les visages de l’arbre") }}</h2>
+                  <p>{{ t("Portraits fictifs illustrant la démonstration.") }}</p>
                 </div>
               </div>
               <div class="portraits-gallery">
@@ -1255,7 +1277,7 @@ onMounted(async () => {
                     :src="app.photoUrl(p)"
                     size="gallery"
                   /><strong>{{ personName(p) }}</strong
-                  ><span>{{ p.occupation || "Notre famille" }}</span>
+                  ><span>{{ p.occupation || t("Notre famille") }}</span>
                 </button>
               </div></template
             >
@@ -1267,11 +1289,9 @@ onMounted(async () => {
             <div class="admin-notice">
               <ShieldCheck :size="24" />
               <div>
-                <strong>Vous administrez cet espace familial.</strong>
+                <strong>{{ t("Vous administrez cet espace familial.") }}</strong>
                 <p>
-                  Chaque invitation donne accès uniquement à
-                  {{ family?.name }}. Les autres familles de la plateforme
-                  restent inaccessibles.
+                  {{ t("Chaque invitation donne accès uniquement à cette famille. Les autres familles de la plateforme restent inaccessibles.") }}
                 </p>
               </div>
             </div>
@@ -1279,44 +1299,44 @@ onMounted(async () => {
               <article class="settings-card">
                 <div class="section-title">
                   <div>
-                    <h2>Notre espace</h2>
-                    <p>Son identité et ses origines.</p>
+                    <h2>{{ t("Notre espace") }}</h2>
+                    <p>{{ t("Son identité et ses origines.") }}</p>
                   </div>
                   <span class="small-icon purple"><Sprout :size="20" /></span>
                 </div>
                 <dl class="settings-list">
                   <div>
-                    <dt>Nom de la famille</dt>
+                    <dt>{{ t("Nom de la famille") }}</dt>
                     <dd>{{ family.name }}</dd>
                   </div>
                   <div>
-                    <dt>Origine de l’arbre</dt>
+                    <dt>{{ t("Origine de l’arbre") }}</dt>
                     <dd>
                       {{
                         personName(
                           persons.find((p) => p.id === family?.rootPersonId),
-                        ) || "À définir"
+                        ) || t("À définir")
                       }}
                     </dd>
                   </div>
                   <div>
-                    <dt>Confidentialité</dt>
+                    <dt>{{ t("Confidentialité") }}</dt>
                     <dd>
                       <LockKeyhole :size="14" />{{
-                        family.isPublic ? "Arbre public filtré" : "Sur invitation"
+                        family.isPublic ? t("Arbre public filtré") : t("Sur invitation")
                       }}
                     </dd>
                   </div>
                 </dl>
                 <button class="btn secondary" @click="openModal('family')">
-                  <Settings2 :size="16" />Personnaliser l’espace
+                  <Settings2 :size="16" />{{ t("Personnaliser l’espace") }}
                 </button>
               </article>
               <article class="settings-card role-explainer">
                 <div class="section-title">
                   <div>
-                    <h2>À chacun sa place</h2>
-                    <p>Des droits simples, choisis avec soin.</p>
+                    <h2>{{ t("À chacun sa place") }}</h2>
+                    <p>{{ t("Des droits simples, choisis avec soin.") }}</p>
                   </div>
                 </div>
                 <div>
@@ -1324,24 +1344,24 @@ onMounted(async () => {
                     ><Settings2 :size="18"
                   /></span>
                   <p>
-                    <strong>Administrateur</strong
+                    <strong>{{ t("Administrateur") }}</strong
                     ><span
-                      >Gère les contenus, les invitations et les droits.</span
+                      >{{ t("Gère les contenus, les invitations et les droits.") }}</span
                     >
                   </p>
                 </div>
                 <div>
                   <span class="small-icon peach"><Pencil :size="18" /></span>
                   <p>
-                    <strong>Contributeur</strong
-                    ><span>Enrichit l’arbre, les récits et les souvenirs.</span>
+                    <strong>{{ t("Contributeur") }}</strong
+                    ><span>{{ t("Enrichit l’arbre, les récits et les souvenirs.") }}</span>
                   </p>
                 </div>
                 <div>
                   <span class="small-icon mint"><Eye :size="18" /></span>
                   <p>
-                    <strong>Lecteur</strong
-                    ><span>Explore les contenus de sa famille.</span>
+                    <strong>{{ t("Lecteur") }}</strong
+                    ><span>{{ t("Explore les contenus de sa famille.") }}</span>
                   </p>
                 </div>
               </article>
@@ -1349,7 +1369,7 @@ onMounted(async () => {
             <article class="members-access">
               <div class="section-title">
                 <div>
-                  <h2>Les accès à cette famille</h2>
+                  <h2>{{ t("Les accès à cette famille") }}</h2>
                   <p>
                     {{ members.length }} compte{{
                       members.length > 1 ? "s" : ""
@@ -1358,12 +1378,11 @@ onMounted(async () => {
                   </p>
                 </div>
                 <button class="btn secondary" @click="openModal('invite')">
-                  <Mail :size="16" />Inviter
+                  <Mail :size="16" />{{ t("Inviter") }}
                 </button>
               </div>
               <div v-if="!members.length" class="small-empty">
-                Aucun compte familial pour le moment. Votre accès central reste
-                actif.
+                {{ t("Aucun compte familial pour le moment. Votre accès central reste actif.") }}
               </div>
               <div
                 v-for="member in members"
@@ -1374,12 +1393,12 @@ onMounted(async () => {
                   (member.name || member.email || "?").slice(0, 1).toUpperCase()
                 }}</span>
                 <div>
-                  <strong>{{ member.name || "Membre de la famille" }}</strong
+                  <strong>{{ member.name || t("Membre de la famille") }}</strong
                   ><span>{{ member.email }}</span>
                 </div>
                 <select
                   :value="member.role"
-                  :aria-label="`Droits de ${member.name || member.email}`"
+                  :aria-label="t('Droits de {name}', { name: member.name || member.email })"
                   @change="
                     inlineAction(() =>
                       app.updateMember(
@@ -1389,12 +1408,12 @@ onMounted(async () => {
                     )
                   "
                 >
-                  <option value="viewer">Lecteur</option>
-                  <option value="editor">Contributeur</option>
-                  <option value="admin">Administrateur</option></select
+                  <option value="viewer">{{ t("Lecteur") }}</option>
+                  <option value="editor">{{ t("Contributeur") }}</option>
+                  <option value="admin">{{ t("Administrateur") }}</option></select
                 ><button
                   class="icon-btn"
-                  :aria-label="`Retirer l’accès de ${member.name || member.email}`"
+                  :aria-label="t('Retirer l’accès de {name}', { name: member.name || member.email })"
                   @click="
                     openModal('confirm', {
                       type: 'member',
@@ -1410,13 +1429,13 @@ onMounted(async () => {
             <article class="activity-card">
               <div class="section-title">
                 <div>
-                  <h2>La vie de notre espace</h2>
-                  <p>Les dernières modifications de cette famille.</p>
+                  <h2>{{ t("La vie de notre espace") }}</h2>
+                  <p>{{ t("Les dernières modifications de cette famille.") }}</p>
                 </div>
                 <Clock3 :size="20" />
               </div>
               <div v-if="!events.length" class="small-empty">
-                Les prochaines contributions apparaîtront ici.
+                {{ t("Les prochaines contributions apparaîtront ici.") }}
               </div>
               <div
                 v-for="event in events.slice(0, 8)"
@@ -1427,7 +1446,7 @@ onMounted(async () => {
                 <div>
                   <strong>{{ eventLabel(event.action) }}</strong
                   ><span
-                    >{{ event.actorName || "Un administrateur" }} ·
+                    >{{ event.actorName || t("Un administrateur") }} ·
                     {{ dateLabel(event.createdAt || event.at) }}</span
                   >
                 </div>
@@ -1435,7 +1454,7 @@ onMounted(async () => {
             </article>
             <div v-if="demo" class="demo-reset">
               <p>
-                Les modifications de la démonstration restent dans cet onglet.
+                {{ t("Les modifications de la démonstration restent dans cet onglet.") }}
               </p>
               <button
                 class="text-action"
@@ -1446,14 +1465,14 @@ onMounted(async () => {
                   })
                 "
               >
-                Réinitialiser la démonstration
+                {{ t("Réinitialiser la démonstration") }}
               </button>
             </div>
           </section>
         </template>
         <footer class="page-footer">
-          <span><Leaf :size="14" />RACINES · Notre maison de famille</span
-          ><span>Nos liens d’aujourd’hui. Notre héritage de demain.</span>
+          <span><Leaf :size="14" />RACINES · {{ t("Notre maison de famille") }}</span
+          ><span>{{ t("Nos liens d’aujourd’hui. Notre héritage de demain.") }}</span>
         </footer>
       </div>
     </main>
@@ -1466,7 +1485,7 @@ onMounted(async () => {
 
   <AppDialog
     v-if="detailOpen && selectedPerson && !modal"
-    title="Un membre de notre famille"
+    :title="t('Un membre de notre famille')"
     :subtitle="family?.name"
     drawer
     @close="detailOpen = false"
@@ -1478,60 +1497,60 @@ onMounted(async () => {
       /><button
         v-if="canEdit"
         class="profile-camera"
-        aria-label="Ajouter un portrait"
+        :aria-label="t('Ajouter un portrait')"
         @click="openModal('upload', { personId: selectedId })"
       >
         <Camera :size="17" /></button
       ><span v-if="selectedPerson.deathDate" class="person-mini-tag tag-muted"
-        >En notre mémoire</span
+        >{{ t("En notre mémoire") }}</span
       >
       <h2>{{ personName(selectedPerson) }}</h2>
       <p>
-        {{ selectedPerson.occupation || "Chaque vie mérite d’être racontée." }}
+        {{ selectedPerson.occupation || t("Chaque vie mérite d’être racontée.") }}
       </p>
       <div class="profile-dates">
-        <CalendarDays :size="15" />{{ lifeDates(selectedPerson) }}
+        <CalendarDays :size="15" />{{ lifeDates(selectedPerson, locale) }}
       </div>
     </div>
     <div class="profile-actions">
       <button class="btn primary" @click="showLineage(selectedPerson.id)">
-        <GitBranch :size="16" />Voir sa lignée
+        <GitBranch :size="16" />{{ t("Voir sa lignée") }}
       </button>
       <button
         v-if="canEdit"
         class="btn secondary"
         @click="openModal('person', selectedPerson)"
       >
-        <Pencil :size="16" />Modifier</button
+        <Pencil :size="16" />{{ t("Modifier") }}</button
       ><button v-if="canEdit" class="btn secondary" @click="openModal('relation')">
-        <Link2 :size="16" />Ajouter un lien
+        <Link2 :size="16" />{{ t("Ajouter un lien") }}
       </button>
     </div>
     <section class="profile-section">
-      <h3>Son histoire</h3>
+      <h3>{{ t("Son histoire") }}</h3>
       <p class="preserve-lines">
         {{
           selectedPerson.bio ||
-          "Un souvenir, une passion, un parcours… Cette histoire attend d’être enrichie."
+          t("Un souvenir, une passion, un parcours… Cette histoire attend d’être enrichie.")
         }}
       </p>
       <div v-if="selectedPerson.birthPlace" class="profile-fact">
         <MapPin :size="16" /><span
-          >Naissance à <strong>{{ selectedPerson.birthPlace }}</strong></span
+          >{{ t("Naissance à") }} <strong>{{ selectedPerson.birthPlace }}</strong></span
         >
       </div>
       <div v-if="selectedPerson.location" class="profile-fact">
         <MapPin :size="16" /><span
-          >Réside à <strong>{{ selectedPerson.location }}</strong></span
+          >{{ t("Réside à") }} <strong>{{ selectedPerson.location }}</strong></span
         >
       </div>
     </section>
     <section class="profile-section">
       <h3>
-        Ses parents <span>{{ parentRelations.length }}</span>
+        {{ t("Ses parents") }} <span>{{ parentRelations.length }}</span>
       </h3>
       <p v-if="!parentRelations.length" class="small-empty">
-        Les parents ne sont pas encore renseignés.
+        {{ t("Les parents ne sont pas encore renseignés.") }}
       </p>
       <div
         v-for="item in parentRelations"
@@ -1549,7 +1568,7 @@ onMounted(async () => {
         ><button
           v-if="canEdit"
           class="icon-btn"
-          aria-label="Supprimer ce lien de parenté"
+          :aria-label="t('Supprimer ce lien de parenté')"
           @click="
             openModal('confirm', {
               type: 'parent',
@@ -1564,10 +1583,10 @@ onMounted(async () => {
     </section>
     <section class="profile-section">
       <h3>
-        Ses unions <span>{{ partnerRelations.length }}</span>
+        {{ t("Ses unions") }} <span>{{ partnerRelations.length }}</span>
       </h3>
       <p v-if="!partnerRelations.length" class="small-empty">
-        Aucune union renseignée.
+        {{ t("Aucune union renseignée.") }}
       </p>
       <div
         v-for="item in partnerRelations"
@@ -1592,7 +1611,7 @@ onMounted(async () => {
         ><button
           v-if="canEdit"
           class="icon-btn"
-          aria-label="Supprimer cette union"
+          :aria-label="t('Supprimer cette union')"
           @click="
             openModal('confirm', {
               type: 'union',
@@ -1607,17 +1626,17 @@ onMounted(async () => {
     </section>
     <section class="profile-section">
       <h3>
-        Ses enfants <span>{{ childRelations.length }}</span><button
+        {{ t("Ses enfants") }} <span>{{ childRelations.length }}</span><button
           v-if="canEdit"
           class="icon-btn"
-          aria-label="Créer la fiche d’un enfant"
+          :aria-label="t('Créer la fiche d’un enfant')"
           @click="addChild"
         >
           <Plus :size="17" />
         </button>
       </h3>
       <p v-if="!childRelations.length" class="small-empty">
-        Aucun enfant renseigné.
+        {{ t("Aucun enfant renseigné.") }}
       </p>
       <div
         v-for="item in childRelations"
@@ -1635,7 +1654,7 @@ onMounted(async () => {
         ><button
           v-if="canEdit"
           class="icon-btn"
-          aria-label="Supprimer ce lien de parenté"
+          :aria-label="t('Supprimer ce lien de parenté')"
           @click="
             openModal('confirm', {
               type: 'parent',
@@ -1648,7 +1667,7 @@ onMounted(async () => {
         </button>
       </div>
       <button v-if="canEdit" class="text-action" @click="addChild">
-        <Plus :size="15" />Créer la fiche d’un enfant
+        <Plus :size="15" />{{ t("Créer la fiche d’un enfant") }}
       </button>
     </section>
     <button
@@ -1662,87 +1681,87 @@ onMounted(async () => {
         })
       "
     >
-      <Trash2 :size="15" />Supprimer cette fiche
+      <Trash2 :size="15" />{{ t("Supprimer cette fiche") }}
     </button></AppDialog
   >
 
   <AppDialog
     v-if="modal === 'person'"
-    :title="editId ? 'Une histoire à enrichir' : 'Une nouvelle branche'"
+    :title="editId ? t('Une histoire à enrichir') : t('Une nouvelle branche')"
     :subtitle="
       pendingChildParent
-        ? 'Créer la fiche d’un enfant de ' +
-          personName(persons.find((p) => p.id === pendingChildParent))
-        : 'Les détails pourront être complétés au fil du temps.'
+        ? t('Créer la fiche d’un enfant de {name}', {
+            name: personName(persons.find((p) => p.id === pendingChildParent)),
+          })
+        : t('Les détails pourront être complétés au fil du temps.')
     "
     wide
     @close="closeModal"
     ><form class="form-grid" @submit.prevent="submitPerson">
       <label
-        >Prénom <span>*</span
+        >{{ t("Prénom") }} <span>*</span
         ><input
           v-model="form.firstName"
           required
           maxlength="80"
-          placeholder="Prénom" /></label
+          :placeholder="t('Prénom')" /></label
       ><label
-        >Nom<input
+        >{{ t("Nom") }}<input
           v-model="form.lastName"
           maxlength="80"
-          placeholder="Nom de famille" /></label
+          :placeholder="t('Nom de la famille')" /></label
       ><label
-        >Genre<select v-model="form.gender">
-          <option value="unspecified">Non précisé</option>
-          <option value="female">Femme</option>
-          <option value="male">Homme</option>
-          <option value="other">Autre</option>
+        >{{ t("Genre") }}<select v-model="form.gender">
+          <option value="unspecified">{{ t("Non précisé") }}</option>
+          <option value="female">{{ t("Femme") }}</option>
+          <option value="male">{{ t("Homme") }}</option>
+          <option value="other">{{ t("Autre") }}</option>
         </select></label
       ><label
-        >Profession ou activité<input
+        >{{ t("Profession ou activité") }}<input
           v-model="form.occupation"
           maxlength="150"
-          placeholder="Un métier, une passion…" /></label
+          :placeholder="t('Un métier, une passion…')" /></label
       ><label
-        >Date de naissance<input v-model="form.birthDate" type="date" /></label
+        >{{ t("Date de naissance") }}<input v-model="form.birthDate" type="date" /></label
       ><label
-        >Date de décès <small>si applicable</small
+        >{{ t("Date de décès") }} <small>{{ t("si applicable") }}</small
         ><input
           v-model="form.deathDate"
           type="date"
           :min="form.birthDate || undefined" /></label
       ><label
-        >Lieu de naissance<input
+        >{{ t("Lieu de naissance") }}<input
           v-model="form.birthPlace"
           maxlength="180"
-          placeholder="Ville, pays" /></label
+          :placeholder="t('Ville, pays')" /></label
       ><label
-        >Lieu de résidence<input
+        >{{ t("Lieu de résidence") }}<input
           v-model="form.location"
           maxlength="180"
-          placeholder="Ville, pays" /></label
+          :placeholder="t('Ville, pays')" /></label
       ><label class="span-2"
-        >Quelques mots sur cette personne<textarea
+        >{{ t("Quelques mots sur cette personne") }}<textarea
           v-model="form.bio"
           rows="4"
           maxlength="12000"
-          placeholder="Son parcours, ses passions, ce que vous aimez partager d’elle…"
+          :placeholder="t('Son parcours, ses passions, ce que vous aimez partager d’elle…')"
         />
       </label>
       <label v-if="canAdmin" class="span-2 publication-choice">
         <input v-model="form.isPublic" type="checkbox" />
         <span
-          ><strong>Afficher cette personne dans l’arbre public</strong
-          ><small
-            >Seuls son nom, son genre et ses dates seront publiés. Les lieux,
-            la biographie et les photos restent privés.</small
-          ></span
+          ><strong>{{ t("Afficher cette personne dans l’arbre public") }}</strong
+          ><small>{{
+            t("Seuls son nom, son genre et ses dates seront publiés. Les lieux, la biographie et les photos restent privés.")
+          }}</small></span
         >
       </label>
       <p class="form-hint span-2">
         <Info :size="15" />{{
           pendingChildParent
-            ? "Le lien avec ce parent sera ajouté à la création."
-            : "Les parents, enfants et unions se renseignent ensuite depuis la fiche."
+            ? t("Le lien avec ce parent sera ajouté à la création.")
+            : t("Les parents, enfants et unions se renseignent ensuite depuis la fiche.")
         }}
       </p>
       <p v-if="formError" class="form-error span-2" role="alert">
@@ -1750,10 +1769,10 @@ onMounted(async () => {
       </p>
       <div class="dialog-actions span-2">
         <button class="btn secondary" type="button" @click="closeModal">
-          Annuler</button
+          {{ t("Annuler") }}</button
         ><button class="btn primary" :disabled="busy">
           <LoaderCircle v-if="busy" class="spin" :size="17" />{{
-            editId ? "Enregistrer les modifications" : "Ajouter à notre famille"
+            editId ? t("Enregistrer les modifications") : t("Ajouter à notre famille")
           }}
         </button>
       </div>
@@ -1761,26 +1780,24 @@ onMounted(async () => {
   >
   <AppDialog
     v-if="modal === 'relation'"
-    title="Tisser un lien familial"
-    :subtitle="
-      'Relier ' + personName(selectedPerson) + ' à un membre de cet arbre.'
-    "
+    :title="t('Tisser un lien familial')"
+    :subtitle="t('Relier {name} à un membre de cet arbre.', { name: personName(selectedPerson) })"
     @close="closeModal"
     ><form @submit.prevent="submitRelation">
       <label
-        >Quel lien souhaitez-vous ajouter ?<select v-model="form.type">
+        >{{ t("Quel lien souhaitez-vous ajouter ?") }}<select v-model="form.type">
           <option value="parent">
-            Un parent de {{ selectedPerson?.firstName }}
+            {{ t("Un parent de") }} {{ selectedPerson?.firstName }}
           </option>
           <option value="child">
-            Un enfant de {{ selectedPerson?.firstName }}
+            {{ t("Un enfant de") }} {{ selectedPerson?.firstName }}
           </option>
-          <option value="union">Une union / un mariage</option>
+          <option value="union">{{ t("Une union / un mariage") }}</option>
         </select></label
       ><label
-        >Personne à relier<select v-model="form.personId" required>
+        >{{ t("Personne à relier") }}<select v-model="form.personId" required>
           <option disabled value="">
-            Sélectionner un membre de la famille
+            {{ t("Sélectionner un membre de la famille") }}
           </option>
           <option
             v-for="p in persons.filter((p) => p.id !== selectedId)"
@@ -1792,7 +1809,7 @@ onMounted(async () => {
         </select></label
       ><template v-if="form.type === 'union'"
         ><label
-          >Nature de l’union<select v-model="form.status">
+          >{{ t("Nature de l’union") }}<select v-model="form.status">
             <option
               v-for="(label, value) in unionNames"
               :key="value"
@@ -1804,89 +1821,88 @@ onMounted(async () => {
         >
         <div class="form-grid">
           <label
-            >Début de l’union<input
+            >{{ t("Début de l’union") }}<input
               v-model="form.startDate"
               type="date" /></label
           ><label
-            >Fin de l’union<input
+            >{{ t("Fin de l’union") }}<input
               v-model="form.endDate"
               type="date"
               :min="form.startDate || undefined"
           /></label>
         </div>
         <p class="form-hint">
-          <Info :size="15" />Une union n’ajoute pas automatiquement de lien de
-          parenté avec les enfants.
+          <Info :size="15" />{{ t("Une union n’ajoute pas automatiquement de lien de parenté avec les enfants.") }}
         </p></template
       ><label v-else
-        >Type de filiation<select v-model="form.kind">
-          <option value="biological">Filiation biologique</option>
-          <option value="adoptive">Adoption</option>
-          <option value="guardian">Tutelle</option>
+        >{{ t("Type de filiation") }}<select v-model="form.kind">
+          <option value="biological">{{ t("Filiation biologique") }}</option>
+          <option value="adoptive">{{ t("Adoption") }}</option>
+          <option value="guardian">{{ t("Tutelle") }}</option>
         </select></label
       >
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <div class="dialog-actions">
         <button class="btn secondary" type="button" @click="closeModal">
-          Annuler</button
+          {{ t("Annuler") }}</button
         ><button class="btn primary" :disabled="busy">
-          <Link2 :size="16" />Créer ce lien
+          <Link2 :size="16" />{{ t("Créer ce lien") }}
         </button>
       </div>
     </form></AppDialog
   >
   <AppDialog
     v-if="modal === 'story'"
-    :title="editId ? 'Faire vivre ce récit' : 'Un souvenir à transmettre'"
-    subtitle="Les petits détails font les grandes histoires."
+    :title="editId ? t('Faire vivre ce récit') : t('Un souvenir à transmettre')"
+    :subtitle="t('Les petits détails font les grandes histoires.')"
     wide
     @close="closeModal"
     ><form @submit.prevent="submitStory">
       <label
-        >Titre du récit <span>*</span
+        >{{ t("Titre du récit") }} <span>*</span
         ><input
           v-model="form.title"
           required
           minlength="2"
           maxlength="180"
-          placeholder="Un dimanche dans la maison de famille…"
+          :placeholder="t('Un dimanche dans la maison de famille…')"
       /></label>
       <div class="form-grid">
         <label
-          >Catégorie<select v-model="form.category">
-            <option value="memory">Souvenir</option>
-            <option value="origins">Nos origines</option>
-            <option value="milestone">Grand moment</option>
+          >{{ t("Catégorie") }}<select v-model="form.category">
+            <option value="memory">{{ t("Souvenir") }}</option>
+            <option value="origins">{{ t("Nos origines") }}</option>
+            <option value="milestone">{{ t("Grand moment") }}</option>
           </select></label
         ><label
-          >Date <small>facultative</small
+          >{{ t("Date") }} <small>{{ t("facultative") }}</small
           ><input v-model="form.date" type="date"
         /></label>
       </div>
       <label
-        >Votre récit <span>*</span
+        >{{ t("Votre récit") }} <span>*</span
         ><textarea
           v-model="form.content"
           required
           rows="9"
           maxlength="24000"
-          placeholder="Qui était là ? Que s’est-il passé ? Qu’aimeriez-vous transmettre aux prochaines générations ?"
+          :placeholder="t('Qui était là ? Que s’est-il passé ? Qu’aimeriez-vous transmettre aux prochaines générations ?')"
         />
       </label>
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <div class="dialog-actions">
         <button class="btn secondary" type="button" @click="closeModal">
-          Annuler</button
+          {{ t("Annuler") }}</button
         ><button class="btn primary" :disabled="busy">
-          <BookOpen :size="17" />Enregistrer ce récit
+          <BookOpen :size="17" />{{ t("Enregistrer ce récit") }}
         </button>
       </div>
     </form></AppDialog
   >
   <AppDialog
     v-if="modal === 'upload'"
-    title="Une image, mille souvenirs"
-    subtitle="Une photo privée, partagée uniquement avec cette famille."
+    :title="t('Une image, mille souvenirs')"
+    :subtitle="t('Une photo privée, partagée uniquement avec cette famille.')"
     @close="closeModal"
     ><form @submit.prevent="submitUpload">
       <label class="file-drop"
@@ -1900,76 +1916,75 @@ onMounted(async () => {
           alt="Aperçu de la photo choisie"
         /><template v-else
           ><span class="small-icon purple"><ImagePlus :size="27" /></span
-          ><strong>Choisir une photo</strong
-          ><span>JPEG, PNG ou WebP · 8 Mo maximum</span></template
+          ><strong>{{ t("Choisir une photo") }}</strong
+          ><span>{{ t("JPEG, PNG ou WebP · 8 Mo maximum") }}</span></template
         ><span v-if="uploadPreview" class="file-change"
-          >Choisir une autre photo</span
+          >{{ t("Choisir une autre photo") }}</span
         ></label
       ><label
-        >Titre<input
+        >{{ t("Titre") }}<input
           v-model="form.title"
           maxlength="200"
           required
-          placeholder="Un moment à garder" /></label
+          :placeholder="t('Un moment à garder')" /></label
       ><label
-        >Légende<textarea
+        >{{ t("Légende") }}<textarea
           v-model="form.caption"
           rows="3"
           maxlength="5000"
-          placeholder="Le lieu, les personnes, le souvenir…"
+          :placeholder="t('Le lieu, les personnes, le souvenir…')"
         /></label
       ><label
-        >Utiliser comme portrait de<select v-model="form.personId">
-          <option value="">Aucun · photo de souvenir</option>
+        >{{ t("Utiliser comme portrait de") }}<select v-model="form.personId">
+          <option value="">{{ t("Aucun · photo de souvenir") }}</option>
           <option v-for="p in persons" :key="p.id" :value="p.id">
             {{ personName(p) }}
           </option>
         </select></label
       >
       <p v-if="demo" class="form-hint">
-        <Info :size="15" />Dans la démonstration, la photo reste dans cet
-        onglet.
+        <Info :size="15" />{{ t("Dans la démonstration, la photo reste dans cet onglet.") }}
       </p>
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <div class="dialog-actions">
         <button class="btn secondary" type="button" @click="closeModal">
-          Annuler</button
+          {{ t("Annuler") }}</button
         ><button class="btn primary" :disabled="busy">
-          <LoaderCircle v-if="busy" class="spin" :size="17" />Ajouter la photo
+          <LoaderCircle v-if="busy" class="spin" :size="17" />{{ t("Ajouter la photo") }}
         </button>
       </div>
     </form></AppDialog
   >
   <AppDialog
     v-if="modal === 'family'"
-    title="L’identité de notre famille"
-    subtitle="Les premiers mots de votre histoire commune."
+    :title="t('L’identité de notre famille')"
+    :subtitle="t('Les premiers mots de votre histoire commune.')"
     wide
     @close="closeModal"
     ><form @submit.prevent="submitFamily">
       <label
-        >Nom de l’espace familial<input
+        >{{ t("Nom de l’espace familial") }}<input
           v-model="form.name"
           required
           maxlength="120"
-          placeholder="Le nom de votre famille" /></label
+          :placeholder="t('Le nom de votre famille')" /></label
       ><label
-        >Une phrase pour nous décrire<textarea
+        >{{ t("Une phrase pour nous décrire") }}<textarea
           v-model="form.description"
           rows="2"
           maxlength="500"
-          placeholder="Les valeurs, les liens ou les lieux qui vous réunissent…"
+          :placeholder="t('Les valeurs, les liens ou les lieux qui vous réunissent…')"
         /></label
       ><label
-        >L’histoire de notre famille<textarea
+        >{{ t("L’histoire de notre famille") }}<textarea
           v-model="form.history"
           rows="7"
           maxlength="24000"
-          placeholder="D’où vient votre famille ? Qui sont les premiers ancêtres connus ?"
+          :placeholder="t('D’où vient votre famille ? Qui sont les premiers ancêtres connus ?')"
         /></label
       ><label
-        >Personne à l’origine de l’arbre<select v-model="form.rootPersonId">
-          <option value="">À définir</option>
+        >{{ t("Personne à l’origine de l’arbre") }}<select v-model="form.rootPersonId">
+          <option value="">{{ t("À définir") }}</option>
           <option v-for="p in persons" :key="p.id" :value="p.id">
             {{ personName(p) }}
           </option>
@@ -1978,64 +1993,61 @@ onMounted(async () => {
       <label class="publication-choice">
         <input v-model="form.isPublic" type="checkbox" />
         <span
-          ><strong>Activer l’arbre public</strong
+          ><strong>{{ t("Activer l’arbre public") }}</strong
           ><small
-            >La page publique contient uniquement les personnes cochées comme
-            visibles et leurs liens communs.</small
+            >{{ t("La page publique contient uniquement les personnes cochées comme visibles et leurs liens communs.") }}</small
           ></span
         >
       </label>
       <label v-if="form.isPublic"
-        >Adresse publique<input
+        >{{ t("Adresse publique") }}<input
           v-model="form.publicSlug"
           required
           maxlength="80"
           pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
           placeholder="famille-durand" /><small
-          >Adresse : /public/{{ form.publicSlug }}</small
+          >{{ t("Adresse publique") }} : {{ localePath(`/public/${form.publicSlug}`) }}</small
         ></label
       >
       <p class="form-hint">
-        <Info :size="15" />Ce repère met une personne en valeur ; l’arbre
-        conserve tous les liens et toutes les branches.
+        <Info :size="15" />{{ t("Ce repère met une personne en valeur ; l’arbre conserve tous les liens et toutes les branches.") }}
       </p>
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <div class="dialog-actions">
         <button class="btn secondary" type="button" @click="closeModal">
-          Annuler</button
-        ><button class="btn primary" :disabled="busy">Enregistrer</button>
+          {{ t("Annuler") }}</button
+        ><button class="btn primary" :disabled="busy">{{ t("Enregistrer") }}</button>
       </div>
     </form></AppDialog
   >
   <AppDialog
     v-if="modal === 'invite'"
-    title="Ouvrir la porte à un proche"
-    :subtitle="'Invitation à ' + (family?.name || 'cette famille') + '.'"
+    :title="t('Ouvrir la porte à un proche')"
+    :subtitle="t('Invitation à {name}.', { name: family?.name || t('Notre famille') })"
     @close="closeModal"
     ><form v-if="!invitationResult" @submit.prevent="submitInvitation">
       <label
-        >Adresse e-mail de votre proche<input
+        >{{ t("Adresse e-mail de votre proche") }}<input
           v-model="form.email"
           type="email"
           required
           placeholder="proche@exemple.fr" /></label
       ><label
-        >Son rôle dans cet espace<select v-model="form.role">
-          <option value="viewer">Lecteur · consulter les contenus</option>
-          <option value="editor">Contributeur · enrichir les contenus</option>
-          <option value="admin">Administrateur · gérer l’espace</option>
+        >{{ t("Son rôle dans cet espace") }}<select v-model="form.role">
+          <option value="viewer">{{ t("Lecteur · consulter les contenus") }}</option>
+          <option value="editor">{{ t("Contributeur · enrichir les contenus") }}</option>
+          <option value="admin">{{ t("Administrateur · gérer l’espace") }}</option>
         </select></label
       >
       <p class="form-hint">
-        <LockKeyhole :size="16" />Cet accès concerne uniquement cette famille.
-        Vous pourrez le retirer depuis l’administration.
+        <LockKeyhole :size="16" />{{ t("Cet accès concerne uniquement cette famille. Vous pourrez le retirer depuis l’administration.") }}
       </p>
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <div class="dialog-actions">
         <button class="btn secondary" type="button" @click="closeModal">
-          Annuler</button
+          {{ t("Annuler") }}</button
         ><button class="btn primary" :disabled="busy">
-          <Mail :size="17" />Créer l’invitation
+          <Mail :size="17" />{{ t("Créer l’invitation") }}
         </button>
       </div>
     </form>
@@ -2043,29 +2055,29 @@ onMounted(async () => {
       <span class="success-icon"><Check :size="28" /></span>
       <h3>
         {{
-          demo ? "Invitation de démonstration" : "Votre invitation est prête."
+          demo ? t("Invitation de démonstration") : t("Votre invitation est prête.")
         }}
       </h3>
       <p>
         {{
           demo
-            ? "Ce lien illustre le parcours ; il ne crée pas de compte réel."
-            : "Copiez ce lien et transmettez-le personnellement à votre proche. Aucun e-mail n’a été envoyé."
+            ? t("Ce lien illustre le parcours ; il ne crée pas de compte réel.")
+            : t("Copiez ce lien et transmettez-le personnellement à votre proche. Aucun e-mail n’a été envoyé.")
         }}
       </p>
       <p>
         <strong>{{ form.email }}</strong> · {{ roleNames[form.role] }}
       </p>
       <label
-        >Lien d’invitation<input
+        >{{ t("Lien d’invitation") }}<input
           readonly
           :value="invitationResult"
           @focus="($event.target as HTMLInputElement).select()" /></label
       ><button class="btn primary full" @click="copyInvite">
-        <Copy :size="17" />Copier le lien
+        <Copy :size="17" />{{ t("Copier le lien") }}
       </button>
       <p class="form-hint">
-        Le lien réel est personnel, à usage unique, et expire le
+        {{ t("Le lien réel est personnel, à usage unique, et expire le") }}
         {{ dateLabel(invitationExpiresAt) }}.
       </p>
     </div></AppDialog
@@ -2073,31 +2085,28 @@ onMounted(async () => {
   <AppDialog
     v-if="modal === 'confirm'"
     :title="
-      form.type === 'reset' ? 'Revenir au début ?' : 'Confirmer la suppression'
+      form.type === 'reset' ? t('Revenir au début ?') : t('Confirmer la suppression')
     "
     @close="closeModal"
     ><div class="confirm-content">
       <span class="small-icon peach"><Trash2 :size="24" /></span>
       <p v-if="form.type === 'person'">
-        La fiche de <strong>{{ form.label }}</strong> et ses liens familiaux
-        seront supprimés. Les autres personnes resteront dans l’arbre.
+        {{ t("La fiche et ses liens familiaux seront supprimés. Les autres personnes resteront dans l’arbre.") }}
       </p>
       <p v-else-if="form.type === 'member'">
-        L’accès de <strong>{{ form.label }}</strong> à cette famille sera
-        retiré.
+        {{ t("L’accès de cette personne à la famille sera retiré.") }}
       </p>
       <p v-else-if="form.type === 'reset'">
-        Les personnes, récits et photos ajoutés dans cet onglet seront remplacés
-        par les exemples d’origine.
+        {{ t("Les personnes, récits et photos ajoutés seront remplacés par les exemples d’origine.") }}
       </p>
       <p v-else>
-        Souhaitez-vous supprimer <strong>{{ form.label }}</strong> ?
+        {{ t("Souhaitez-vous supprimer cet élément ?") }}
       </p>
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <div class="dialog-actions">
-        <button class="btn secondary" @click="closeModal">Conserver</button
+        <button class="btn secondary" @click="closeModal">{{ t("Conserver") }}</button
         ><button class="btn danger" :disabled="busy" @click="confirmAction">
-          {{ form.type === "reset" ? "Réinitialiser" : "Confirmer" }}
+          {{ form.type === "reset" ? t("Réinitialiser") : t("Confirmer") }}
         </button>
       </div>
     </div></AppDialog
@@ -2126,7 +2135,7 @@ onMounted(async () => {
           })
         "
       >
-        <Trash2 :size="16" />Supprimer
+        <Trash2 :size="16" />{{ t("Supprimer") }}
       </button>
     </div></AppDialog
   >

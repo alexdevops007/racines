@@ -5104,3 +5104,137 @@ form label {
     font-size: 19px;
   }
 }
+/* Locale selector shared by authentication, private, public and platform shells. */
+.locale-switcher {
+  align-items: center;
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(128 106 167 / 0.25);
+  border-radius: 10px;
+  display: inline-flex;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0 0.55rem;
+}
+
+.locale-switcher select {
+  appearance: auto;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  min-height: 36px;
+  padding: 0 0.2rem;
+}
+
+.locale-switcher select:focus-visible {
+  outline: 2px solid #9c77c9;
+  outline-offset: 2px;
+}
+
+body.tree-fullscreen-open {
+  overflow: hidden;
+}
+
+.tree-panel.tree-panel-expanded,
+.tree-panel:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+
+.tree-panel.tree-panel-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+}
+
+.tree-panel::backdrop {
+  background: #fcfbfe;
+}
+
+.tree-panel.tree-panel-expanded .tree-viewport,
+.tree-panel:fullscreen .tree-viewport {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tree-panel.tree-panel-expanded .tree-empty,
+.tree-panel:fullscreen .tree-empty {
+  min-height: 0;
+}
+
+.tree-print-control,
+.tree-fullscreen-control {
+  min-height: 30px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 7px;
+  color: #80669a;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tree-print-control:hover,
+.tree-print-control:focus-visible,
+.tree-fullscreen-control:hover,
+.tree-fullscreen-control:focus-visible {
+  background: #f0eaf7;
+  color: #5c3f9f;
+}
+
+@media (max-width: 600px) {
+  .tree-print-control,
+  .tree-fullscreen-control {
+    width: 30px;
+    padding: 0;
+  }
+
+  .tree-print-control > span,
+  .tree-fullscreen-control > span {
+    display: none;
+  }
+}
+
+.public-header-actions {
+  align-items: center;
+  display: flex;
+  gap: 0.65rem;
+}
+
+.auth-page .locale-switcher {
+  margin-left: auto;
+}
+
+.sidebar .locale-switcher {
+  border-color: rgb(255 255 255 / 0.18);
+  color: #f8f5ff;
+}
+
+@media (max-width: 720px) {
+  .locale-switcher {
+    min-height: 34px;
+    padding-inline: 0.4rem;
+  }
+
+  .locale-switcher select {
+    max-width: 88px;
+    min-height: 32px;
+  }
+
+  .public-header-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

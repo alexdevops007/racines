@@ -7,6 +7,7 @@ const props = defineProps<{
   wide?: boolean;
 }>();
 const emit = defineEmits<{ close: [] }>();
+const { t } = useAppLocale();
 const box = ref<HTMLElement | null>(null);
 const titleId = useId();
 let before: Element | null = null;
@@ -77,7 +78,7 @@ onBeforeUnmount(() => {
           <button
             class="icon-btn"
             type="button"
-            aria-label="Fermer la fenêtre"
+            :aria-label="t('Fermer la fenêtre')"
             @click="emit('close')"
           >
             <X :size="20" />

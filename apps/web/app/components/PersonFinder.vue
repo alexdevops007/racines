@@ -22,9 +22,10 @@ const props = withDefaults(
   {
     showResults: true,
     rootPersonId: "",
-    placeholder: "Nom, prénom, lieu ou année…",
+    placeholder: "",
   },
 );
+const { intlLocale, locale, t } = useAppLocale();
 const emit = defineEmits<{
   "update:modelValue": [value: string];
   filter: [ids: string[] | null];
@@ -63,7 +64,7 @@ const normalize = (value: unknown) =>
   String(value || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("fr");
+    .toLocaleLowerCase(intlLocale.value);
 const activeFilterCount = computed(
   () =>
     Number(gender.value !== "all") +
@@ -99,7 +100,9 @@ const filtered = computed(() => {
         return false;
       return true;
     })
-    .sort((a, b) => personName(a).localeCompare(personName(b), "fr"));
+    .sort((a, b) =>
+      personName(a).localeCompare(personName(b), intlLocale.value),
+    );
 });
 const visibleResults = computed(() => filtered.value.slice(0, 40));
 
@@ -122,15 +125,15 @@ function reset() {
 </script>
 
 <template>
-  <section class="person-finder" aria-label="Rechercher et filtrer les membres">
+  <section class="person-finder" :aria-label="t('Rechercher et filtrer les membres')">
     <div class="person-finder-toolbar">
       <div class="search-field">
         <Search :size="18" />
         <input
           v-model="query"
           type="search"
-          :placeholder="placeholder"
-          aria-label="Rechercher une personne dans cette famille"
+          :placeholder="placeholder || t('Nom, prénom, lieu ou année…')"
+          :aria-label="t('Rechercher une personne dans cette famille')"
         />
         <kbd>/</kbd>
       </div>
@@ -140,7 +143,7 @@ function reset() {
         :aria-expanded="filtersOpen"
         @click="filtersOpen = !filtersOpen"
       >
-        <SlidersHorizontal :size="16" />Filtres
+        <SlidersHorizontal :size="16" />{{ t("Filtres") }}
         <span v-if="activeFilterCount" class="filter-count">{{ activeFilterCount }}</span>
       </button>
       <button
@@ -149,38 +152,38 @@ function reset() {
         type="button"
         @click="reset"
       >
-        <RotateCcw :size="14" />Tout effacer
+        <RotateCcw :size="14" />{{ t("Tout effacer") }}
       </button>
       <span class="finder-result-count" aria-live="polite">
-        {{ filtered.length }} personne{{ filtered.length > 1 ? "s" : "" }}
+        {{ filtered.length }} {{ t(filtered.length > 1 ? "personnes" : "personne") }}
       </span>
     </div>
 
     <div v-if="filtersOpen" class="person-filter-grid">
       <label>
-        Genre
+        {{ t("Genre") }}
         <select v-model="gender">
-          <option value="all">Tous les genres</option>
-          <option value="female">Femme</option>
-          <option value="male">Homme</option>
-          <option value="other">Autre</option>
-          <option value="unspecified">Non précisé</option>
+          <option value="all">{{ t("Tous les genres") }}</option>
+          <option value="female">{{ t("Femme") }}</option>
+          <option value="male">{{ t("Homme") }}</option>
+          <option value="other">{{ t("Autre") }}</option>
+          <option value="unspecified">{{ t("Non précisé") }}</option>
         </select>
       </label>
       <label>
-        Information de décès
+        {{ t("Information de décès") }}
         <select v-model="lifeStatus">
-          <option value="all">Toutes les fiches</option>
-          <option value="unknown">Décès non renseigné</option>
-          <option value="deceased">Personne décédée</option>
+          <option value="all">{{ t("Toutes les fiches") }}</option>
+          <option value="unknown">{{ t("Décès non renseigné") }}</option>
+          <option value="deceased">{{ t("Personne décédée") }}</option>
         </select>
       </label>
       <label>
-        Génération dans l’arbre
+        {{ t("Génération dans l’arbre") }}
         <select v-model="generation">
-          <option value="all">Toutes les générations</option>
+          <option value="all">{{ t("Toutes les générations") }}</option>
           <option v-for="item in generations" :key="item" :value="String(item)">
-            Génération {{ Number(item) + 1 }}
+            {{ t("génération") }} {{ Number(item) + 1 }}
           </option>
         </select>
       </label>
@@ -188,13 +191,13 @@ function reset() {
 
     <div v-if="showResults && active" class="finder-results">
       <div class="finder-results-heading">
-        <strong>Résultats de la recherche</strong>
+        <strong>{{ t("Résultats de la recherche") }}</strong>
         <span v-if="filtered.length > visibleResults.length">
-          40 premiers résultats affichés
+          {{ t("40 premiers résultats affichés") }}
         </span>
       </div>
       <div v-if="!visibleResults.length" class="finder-no-result">
-        Aucun membre ne correspond à ces critères.
+        {{ t("Aucun membre ne correspond à ces critères.") }}
       </div>
       <article
         v-for="person in visibleResults"
@@ -205,16 +208,16 @@ function reset() {
         <div class="finder-result-identity">
           <strong>{{ personName(person) }}</strong>
           <span>
-            Génération {{ Number(generationByPerson.get(person.id) || 0) + 1 }}
-            · {{ lifeDates(person) }}
+            {{ t("génération") }} {{ Number(generationByPerson.get(person.id) || 0) + 1 }}
+            · {{ lifeDates(person, locale) }}
           </span>
         </div>
         <div class="finder-result-actions">
           <button class="btn secondary small-btn" type="button" @click="emit('select', person.id)">
-            <UserRound :size="15" />Voir la fiche
+            <UserRound :size="15" />{{ t("Voir la fiche") }}
           </button>
           <button class="btn primary small-btn" type="button" @click="emit('lineage', person.id)">
-            <GitBranch :size="15" />Voir sa lignée
+            <GitBranch :size="15" />{{ t("Voir sa lignée") }}
           </button>
         </div>
       </article>

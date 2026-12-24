@@ -1,6 +1,6 @@
 # Validation de livraison — RACINES 0.1.0
 
-**Date du relevé : 22 décembre 2026**
+**Date du relevé : 23 décembre 2026**
 
 Le domaine généalogique, les routes Express avec leur contrôle d’accès, le contrôle TypeScript et la compilation du frontend ont été vérifiés. Les services MongoDB, Atlas et R2 réels nécessitent encore une recette dans l’environnement de déploiement.
 
@@ -8,7 +8,7 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 
 | Contrôle | Résultat | Ce que le résultat établit |
 | --- | --- | --- |
-| `npm test` | **21/21 réussis** | 18 contrôles du domaine et 3 contrôles de configuration MongoDB, dont le refus d’une URI Atlas laissée avec un mot de passe modèle |
+| `npm test` | **22/22 réussis** | 18 contrôles généalogiques, 3 contrôles de configuration MongoDB et 1 contrôle des URLs FR/EN/LN |
 | `RACINES_TEST_DB=memory npm run test:api` | **24/24 réussis** | Comportement des routes de la vraie application Express via Supertest, avec base et stockage de test en mémoire |
 | `npm run typecheck` | Réussi | Compatibilité des types du frontend à l’état vérifié |
 | `npm run build:live` | Réussi | Génération du frontend en mode réel, sans exécution des services externes |
@@ -22,6 +22,9 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 | Nettoyage MongoDB local des deux anciennes familles | Réussi | Vacuité contrôlée avant suppression ; 2 documents famille et 2 adhésions centrales retirés ; 0 correspondance restante |
 | Statistiques de la famille dans Chrome headless | Réussi | Famille Kambala : 14 membres, 7 hommes, 7 femmes, 0 autre, 14 vivants et 0 décédé ; grille sur 2 colonnes à 390 × 844 px, sans débordement ni erreur console |
 | Documentation de préproduction Render/Vercel | Réussie localement | Guide source converti en PDF de 12 pages (475 Ko, 16 liens), couverture inspectée ; syntaxe `vercel.json` et structure privée `.env.preprod` contrôlées séparément |
+| Navigation multilingue dans Chrome headless | Réussie | Français par défaut, bascules EN/LN, préfixes d’URL, attribut `lang`, persistance après rechargement et page publique LN directe ; sélecteur clavier sans débordement à 390 × 844 px |
+| Grand écran de l’arbre dans Chrome headless | Réussi | Activation clavier, panneau couvrant 1440 × 900 px, contrôle mobile 390 × 844 px, état accessible et sortie avec `Échap` |
+| Impression PDF de l’arbre dans Chrome headless | Réussie | Aperçu Kambala : 2 feuilles, 14 membres uniques, 0 carte tronquée, 0 image matricielle ; PDF `%PDF` de 314 873 octets et 2 pages ; activation clavier mobile vérifiée |
 
 Le dernier ajustement du repère fondateur a été vérifié sur la dernière démonstration compilée : au zoom initial de 100 % en vue mobile, sa carte reste lisible.
 
@@ -41,6 +44,7 @@ Les tests se trouvent dans [tests/domain.test.mjs](../tests/domain.test.mjs). Il
 - Les arbres d’exemple montrent trois générations, sans doublon de carte ni chevauchement de cartes.
 - Le placement conserve les personnes isolées, les adoptions et les remariages. Il ne se bloque pas sur un ancien graphe invalide à réparer.
 - Les segments de deux groupes parentaux indépendants qui se toucheraient sont décalés afin de ne pas suggérer une parenté inexistante.
+- Les chemins privés, publics et d’invitation sont canonicalisés sous `/fr`, `/en` ou `/ln` sans perdre les paramètres ni le fragment.
 
 Le calcul produit un arbre Kambala de **1 404 × 552 px** et un arbre Lukusa de **940 × 552 px**, avant application du zoom de l’interface. Ces dimensions concernent les exemples fournis, pas tous les arbres possibles.
 
@@ -103,6 +107,12 @@ Les boutons **Se déconnecter** des en-têtes central et familial ont également
 Le bouton œil du mot de passe a été vérifié sur le formulaire réel local à **390 × 844 px**. Le champ était initialement de type `password`, le clavier l’a basculé en `text` sans perdre la valeur saisie, puis un clic l’a remis en `password`. Aucun débordement horizontal n’a été constaté. Le 401 de détection de session anonyme observé au chargement est attendu avant connexion et ne provient pas du bouton.
 
 Le bloc de statistiques de **Les membres** a été contrôlé dans Chrome headless sur la démonstration compilée. Pour la famille fictive Kambala, il affichait 14 membres, 7 hommes, 7 femmes, 0 autre, 14 vivants et 0 décédé. À **390 × 844 px**, les six cartes occupaient deux colonnes, le panneau restait entre les abscisses 18 et 372 dans une fenêtre de 390 px, sans débordement horizontal ni erreur console. Le test du domaine vérifie séparément qu’une fiche d’un autre tenant n’est pas comptée.
+
+Le parcours multilingue a été exécuté sur la compilation réelle servie avec son fallback SPA. Une première ouverture de `/` a produit `/fr` et `lang=fr`. Le sélecteur a ensuite produit `/en` avec les libellés anglais, et cette langue a été reprise après un nouveau chargement de `/`. Le passage en lingala a produit `/ln`, `lang=ln` et les libellés attendus. Enfin, une ouverture directe de `/ln/public/famille-introuvable` a conservé le chemin et affiché l’erreur publique en lingala. La préférence a été observée dans `localStorage` et le cookie ; aucune écriture métier n’intervient dans ce parcours. Un contrôle complémentaire à **390 × 844 px** a focalisé le sélecteur puis choisi l’anglais avec la touche fléchée : le focus est resté sur le champ, l’URL est passée de `/fr` à `/en`, et la largeur du document est restée exactement égale aux 390 px de la fenêtre.
+
+Le mode **Grand écran** a été contrôlé sur la démonstration compilée. Après focalisation de son bouton, la touche `Entrée` a étendu le panneau à **1440 × 900 px**, avec le libellé « Quitter le grand écran » et `aria-pressed=true`. L’environnement Chrome headless a refusé son API plein écran native ; la vue de secours prévue a donc couvert exactement la fenêtre. À **390 × 844 px**, le panneau a également occupé toute la fenêtre et laissé 707 px de hauteur utile à l’arbre. La touche `Échap` a retiré le mode, restauré le libellé initial et conservé la page sans débordement horizontal.
+
+L’impression **PDF** a été contrôlée sur ce même build de démonstration. L’arbre Kambala de 14 membres a produit un aperçu de deux feuilles A4 paysage : les zones de recouvrement ont porté le total à 20 occurrences de cartes, mais les 14 identifiants uniques étaient tous présents et aucune carte ne dépassait de sa feuille. Chaque feuille comportait son en-tête, son pied et ses connecteurs SVG, sans élément `img`. L’appel d’impression de Chromium a produit en mémoire un document commençant par `%PDF`, de **314 873 octets** et exactement deux pages. À **390 × 844 px**, le bouton restait entièrement dans la fenêtre, portait le nom accessible « Imprimer l’arbre en PDF », recevait le focus et ouvrait l’aperçu avec `Entrée`. Ce contrôle valide le rendu du navigateur utilisé ; une recette reste recommandée avec les dialogues d’impression de Safari et Firefox.
 
 La mise en page finale a été observée dans une iframe de **390 × 844 px**. Le zoom initial de l’arbre était de 100 %, la carte du fondateur était lisible et le menu pouvait être ouvert puis refermé. La largeur du document et sa largeur défilable étaient toutes deux de 375 px : les 15 px restants de l’iframe correspondaient à la barre de défilement, sans débordement horizontal de la page. Cette observation ne remplace pas une recette sur téléphone physique.
 

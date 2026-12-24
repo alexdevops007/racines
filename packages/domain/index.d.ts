@@ -1,4 +1,5 @@
 export type Gender = "male" | "female" | "other" | "unspecified";
+export type AppLocale = "fr" | "en" | "ln";
 export type FamilyRole = "admin" | "editor" | "viewer";
 export type ParentKind = "biological" | "adoptive" | "guardian";
 export type UnionStatus =
@@ -130,6 +131,10 @@ export interface FamilyMemberStats {
 export const TREE_CARD_WIDTH: 180;
 export const TREE_CARD_HEIGHT: 96;
 export const TREE_ROW_PITCH: 196;
+export const APP_LOCALES: AppLocale[];
+export function localeFromPath(path: string): AppLocale | null;
+export function localePath(path: string, locale?: AppLocale): string;
+export function pathWithoutLocale(path: string): string;
 export class GenealogyError extends Error {
   code: string;
   constructor(code: string, message: string);
@@ -137,7 +142,10 @@ export class GenealogyError extends Error {
 export function createDemoData(): DemoData;
 export function personName(person?: Partial<Person> | null): string;
 export function getInitials(person?: Partial<Person> | null): string;
-export function lifeDates(person?: Partial<Person> | null): string;
+export function lifeDates(
+  person?: Partial<Person> | null,
+  locale?: "fr" | "en" | "ln",
+): string;
 export function getFamilyMemberStats(
   persons: Array<Partial<Person>>,
   familyId: string,

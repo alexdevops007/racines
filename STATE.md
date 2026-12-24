@@ -1,7 +1,7 @@
 # État du projet — RACINES
 
 **Version : 0.1.0**  
-**Date du constat : 22 décembre 2026**  
+**Date du constat : 23 décembre 2026**
 **État : socle multi-familles implémenté, testé et compilé ; connexions de déploiement réelles à vérifier.**
 
 ## Périmètre livré
@@ -14,11 +14,17 @@ La publication d’un arbre est désactivée par défaut. Un administrateur fami
 
 Les espaces privé et public proposent une recherche par identité, lieu ou année, des filtres par genre, décès renseigné et génération, puis une vue centrée sur la lignée complète, les ascendants ou les descendants de la personne choisie. La recherche privée reste locale au tenant déjà autorisé ; la recherche publique ne reçoit que les fiches explicitement publiées.
 
+L’arbre privé comme l’arbre public disposent d’un mode grand écran. Le contrôle reste disponible avec le zoom et le recentrage, utilise l’API plein écran lorsqu’elle est autorisée et une vue fixe couvrant la fenêtre dans le cas contraire. La touche `Échap` restaure la page.
+
+Ces deux arbres peuvent aussi être imprimés depuis un aperçu A4 paysage. Le frontend pagine la géométrie déjà autorisée, répète les repères de feuille et crée un chevauchement supérieur aux dimensions d’une carte pour éviter toute personne tronquée. Les textes, cartes et connecteurs restent vectoriels dans le PDF ; aucun portrait privé n’y est intégré.
+
+L’interface est disponible en français, anglais et lingala, avec le français par défaut. Les URLs privées, publiques et d’invitation portent `/fr`, `/en` ou `/ln`. La préférence est conservée dans le navigateur ; les données familiales restent des documents MongoDB uniques, indépendants de la langue d’affichage.
+
 ## Vérifications confirmées
 
-| Vérification | État au 18 décembre 2026 |
+| Vérification | État au 23 décembre 2026 |
 | --- | --- |
-| Règles, placement, ordre des fratries, statistiques et calcul de lignée du domaine généalogique | **18 tests sur 18 réussis** ; **3 tests sur 3** pour la configuration MongoDB |
+| Règles, placement, ordre des fratries, statistiques, lignée et URLs localisées | **22 tests sur 22 réussis**, dont 3 pour la configuration MongoDB et 1 pour les routes de langue |
 | Routes, séparation plateforme/familles, publication et proxy Express/Supertest | **24 tests sur 24 réussis**, avec `RACINES_TEST_DB=memory` explicite |
 | Contrôle TypeScript du frontend | Réussi |
 | Compilation du frontend en mode réel, `build:live` | Réussie |
@@ -35,6 +41,9 @@ Les espaces privé et public proposent une recherche par identité, lieu ou ann�
 | Statistiques familiales | Total, hommes, femmes, autres, vivants et décédés affichés dans « Les membres » ; genres non précisés signalés séparément et isolation par famille testée |
 | Préproduction Render/Vercel | Guide source et PDF de 12 pages générés ; proxy Vercel `/api` et générateur privé `.env.preprod` préparés, sans connexion réelle aux fournisseurs |
 | Configuration Atlas locale | URI `mongodb+srv` détectée ; Compose corrigé pour la respecter et contrôle des valeurs modèles ajouté. La connexion n’est pas encore validable car `<db_password>` est toujours présent dans le fichier privé |
+| Interface multilingue | Chrome headless : français initial, passages EN/LN, URLs et attribut `lang` mis à jour, préférence conservée après rechargement et page publique LN directe traduite ; sélecteur utilisé au clavier à 390 × 844 px sans débordement |
+| Grand écran de l’arbre | Chrome headless : ouverture avec `Entrée` à **1440 × 900 px**, panneau couvrant la fenêtre, état accessible mis à jour ; vue de secours également contrôlée à **390 × 844 px** et fermeture avec `Échap` |
+| Impression PDF de l’arbre | Chrome headless : aperçu Kambala en **2 feuilles A4 paysage**, 14 membres uniques, 0 carte tronquée, 0 image matricielle ; PDF `%PDF` de **314 873 octets** et exactement 2 pages ; ouverture au clavier contrôlée à **390 × 844 px** |
 
 Les tests HTTP utilisent la véritable application Express avec un adaptateur de base en mémoire et un stockage média simulé. Ils ne valident pas la persistance d’un serveur MongoDB réel. Le détail des résultats et de leurs limites figure dans [docs/VALIDATION.md](docs/VALIDATION.md).
 
@@ -65,6 +74,6 @@ En développement via Nuxt, l’en-tête `X-Forwarded-For` ajouté par Nitro res
 
 La création d’une famille et de l’invitation initiale emploie une compensation applicative : si l’invitation échoue, la famille nouvellement créée est retirée. Ce n’est pas une transaction MongoDB globale. Les deux anciens espaces « Famille paternelle » et « Famille maternelle » ont été retirés de la base locale de travail après vérification de leur vacuité. Ce nettoyage n’est pas appliqué automatiquement à une autre installation ancienne.
 
-Le dessin vise les arbres familiaux du MVP. Les très grands arbres et les généalogies comportant de nombreuses branches entrecroisées demandent une évolution du placement et de la navigation. Les unions inhabituelles qui empêchent un rang commun sont conservées et dessinées avec des rangs individuels.
+Le dessin interactif vise les arbres familiaux du MVP. Les très grands arbres et les généalogies comportant de nombreuses branches entrecroisées demandent une évolution du placement et de la navigation. L’impression, elle, découpe toute géométrie produite en autant de feuilles que nécessaire, sans prétendre résoudre ces limites de placement. Les unions inhabituelles qui empêchent un rang commun sont conservées et dessinées avec des rangs individuels.
 
 L’envoi automatique d’e-mails et la récupération autonome de mot de passe dans le portail ne sont pas inclus. Les invitations sont à transmettre manuellement ; une commande opérateur est fournie pour réinitialiser un mot de passe. Les autres évolutions sont décrites dans [BACKLOG.md](BACKLOG.md).

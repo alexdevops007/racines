@@ -29,6 +29,33 @@ const fail = (code, message) => {
   throw new GenealogyError(code, message);
 };
 const text = (value) => (typeof value === "string" ? value.trim() : "");
+export const APP_LOCALES = ["fr", "en", "ln"];
+
+export function localeFromPath(path) {
+  const code = String(path || "")
+    .split("/")
+    .filter(Boolean)[0];
+  return APP_LOCALES.includes(code) ? code : null;
+}
+
+export function localePath(path, locale = "fr") {
+  const safeLocale = APP_LOCALES.includes(locale) ? locale : "fr";
+  const match = String(path || "/").match(/^([^?#]*)(.*)$/s);
+  const pathname = match?.[1] || "/";
+  const suffix = match?.[2] || "";
+  const segments = pathname.split("/").filter(Boolean);
+  if (APP_LOCALES.includes(segments[0])) segments.shift();
+  const rest = segments.length ? `/${segments.join("/")}` : "";
+  return `/${safeLocale}${rest}${suffix}`;
+}
+
+export function pathWithoutLocale(path) {
+  const segments = String(path || "")
+    .split("/")
+    .filter(Boolean);
+  if (APP_LOCALES.includes(segments[0])) segments.shift();
+  return `/${segments.join("/")}`;
+}
 const exactDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -58,13 +85,19 @@ export function getInitials(person) {
     .slice(0, 2);
 }
 
-export function lifeDates(person) {
+export function lifeDates(person, locale = "fr") {
   const birth = /^\d{4}/.exec(person?.birthDate || "")?.[0];
   const death = /^\d{4}/.exec(person?.deathDate || "")?.[0];
   if (birth && death) return `${birth} – ${death}`;
-  if (birth) return `${birth} – aujourd’hui`;
-  if (death) return `Décès en ${death}`;
-  return "Dates à renseigner";
+  if (birth)
+    return `${birth} – ${locale === "en" ? "present" : locale === "ln" ? "lelo" : "aujourd’hui"}`;
+  if (death)
+    return `${locale === "en" ? "Died in" : locale === "ln" ? "Akufá na" : "Décès en"} ${death}`;
+  return locale === "en"
+    ? "Dates not provided"
+    : locale === "ln"
+      ? "Mikolo ekomami te"
+      : "Dates à renseigner";
 }
 
 /**

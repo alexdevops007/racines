@@ -5,18 +5,23 @@ import {
   personName,
   lifeDates,
 } from "@racines/domain";
+import { printFamilyTree } from "../utils/printFamilyTree";
 import {
   Minus,
   Plus,
   Maximize,
+  Maximize2,
+  Minimize2,
   LocateFixed,
   GitBranch,
   Move,
   Sprout,
+  Printer,
   X,
 } from "lucide-vue-next";
 const props = defineProps<{
   persons: any[];
+  familyName?: string;
   unions: any[];
   parentLinks: any[];
   rootPersonId?: string;
@@ -31,6 +36,13 @@ const emit = defineEmits<{
   add: [];
   clearLineage: [];
 }>();
+const { intlLocale, locale, t } = useAppLocale();
+const panel = ref<HTMLElement | null>(null);
+const nativeFullscreen = ref(false);
+const fallbackFullscreen = ref(false);
+const isFullscreen = computed(
+  () => nativeFullscreen.value || fallbackFullscreen.value,
+);
 const people = computed(() =>
   Object.fromEntries(props.persons.map((p) => [p.id, p])),
 );
@@ -185,6 +197,25 @@ function focusRoot() {
   zoom.value = 1;
   nextTick(() => centerRoot("smooth"));
 }
+function printTree() {
+  const opened = printFamilyTree({
+    familyName: props.familyName || t("Notre famille"),
+    treeTitle: lineagePerson.value
+      ? t("Lignée de {name}", { name: personName(lineagePerson.value) })
+      : t("Notre arbre généalogique"),
+    locale: locale.value,
+    intlLocale: intlLocale.value,
+    persons: treePersons.value,
+    nodes: visibleNodes.value,
+    edges: visibleEdges.value,
+    rootPersonId: activeRootId.value,
+    translate: t,
+  });
+  if (!opened)
+    window.alert(
+      t("La fenêtre d’impression a été bloquée. Autorisez les fenêtres surgissantes puis réessayez."),
+    );
+}
 function observeViewport() {
   resizeObserver?.disconnect();
   const element = viewport.value;
@@ -203,8 +234,69 @@ function observeViewport() {
   resizeObserver.observe(element);
   nextTick(initialView);
 }
-onMounted(observeViewport);
-onBeforeUnmount(() => resizeObserver?.disconnect());
+function setFallbackFullscreen(active: boolean) {
+  fallbackFullscreen.value = active;
+  document.body.classList.toggle("tree-fullscreen-open", active);
+}
+function syncFullscreen() {
+  nativeFullscreen.value = document.fullscreenElement === panel.value;
+  if (nativeFullscreen.value) setFallbackFullscreen(false);
+  nextTick(() => {
+    if (!userAdjustedView) initialView();
+  });
+}
+async function toggleFullscreen() {
+  const element = panel.value;
+  if (!element) return;
+  if (nativeFullscreen.value) {
+    await document.exitFullscreen().catch(() => undefined);
+    return;
+  }
+  if (fallbackFullscreen.value) {
+    setFallbackFullscreen(false);
+    return;
+  }
+  if (document.fullscreenEnabled && element.requestFullscreen) {
+    try {
+      await element.requestFullscreen();
+      nativeFullscreen.value = true;
+      return;
+    } catch {
+      /* A fixed viewport remains available when native fullscreen is refused. */
+    }
+  }
+  setFallbackFullscreen(true);
+  nextTick(() => {
+    if (!userAdjustedView) initialView();
+  });
+}
+async function selectPerson(personId: string) {
+  if (nativeFullscreen.value)
+    await document.exitFullscreen().catch(() => undefined);
+  else if (fallbackFullscreen.value) setFallbackFullscreen(false);
+  emit("select", personId);
+}
+function fullscreenKeydown(event: KeyboardEvent) {
+  if (
+    event.key === "Escape" &&
+    fallbackFullscreen.value &&
+    !document.fullscreenElement
+  )
+    setFallbackFullscreen(false);
+}
+onMounted(() => {
+  observeViewport();
+  document.addEventListener("fullscreenchange", syncFullscreen);
+  document.addEventListener("keydown", fullscreenKeydown);
+});
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  document.removeEventListener("fullscreenchange", syncFullscreen);
+  document.removeEventListener("keydown", fullscreenKeydown);
+  setFallbackFullscreen(false);
+  if (document.fullscreenElement === panel.value)
+    document.exitFullscreen().catch(() => undefined);
+});
 watch(viewport, observeViewport, { flush: "post" });
 watch(
   () => [activeRootId.value, lineageDirection.value],
@@ -250,7 +342,12 @@ function dragEnd() {
 }
 </script>
 <template>
-  <section class="tree-panel" aria-label="Arbre généalogique de la famille">
+  <section
+    ref="panel"
+    class="tree-panel"
+    :class="{ 'tree-panel-expanded': fallbackFullscreen }"
+    :aria-label="t('Arbre généalogique de la famille')"
+  >
     <div class="tree-panel-header">
       <div class="tree-panel-title">
         <span class="small-icon purple"><GitBranch :size="18" /></span>
@@ -258,35 +355,36 @@ function dragEnd() {
           <h2>
             {{
               lineagePerson
-                ? `Lignée de ${personName(lineagePerson)}`
-                : "Notre arbre généalogique"
+                ? t("Lignée de {name}", { name: personName(lineagePerson) })
+                : t("Notre arbre généalogique")
             }}
           </h2>
           <span>
-            {{ treePersons.length }} personne{{ treePersons.length > 1 ? "s" : "" }}
+            {{ treePersons.length }}
+            {{ t(treePersons.length > 1 ? "personnes" : "personne") }}
             {{
               lineagePerson
-                ? "dans cette vue"
-                : "· fratries de l’aîné au plus jeune"
+                ? t("dans cette vue")
+                : `· ${t("fratries de l’aîné au plus jeune")}`
             }}
           </span>
         </div>
       </div>
       <div class="tree-header-controls">
         <label v-if="lineagePerson" class="select-inline lineage-direction">
-          <span class="sr-only">Partie de la lignée affichée</span>
+          <span class="sr-only">{{ t("Partie de la lignée affichée") }}</span>
           <select v-model="lineageDirection">
-            <option value="all">Lignée complète</option>
-            <option value="ancestors">Ascendants</option>
-            <option value="descendants">Descendants</option>
+            <option value="all">{{ t("Lignée complète") }}</option>
+            <option value="ancestors">{{ t("Ascendants") }}</option>
+            <option value="descendants">{{ t("Descendants") }}</option>
           </select>
         </label>
         <label class="select-inline"
-          ><span class="sr-only">Générations affichées</span
+          ><span class="sr-only">{{ t("Générations affichées") }}</span
           ><select v-model="maxGeneration">
-            <option value="all">Toutes les générations</option>
+            <option value="all">{{ t("Toutes les générations") }}</option>
             <option v-for="n in generationCount" :key="n" :value="String(n)">
-              {{ n }} génération{{ n > 1 ? "s" : "" }}
+              {{ n }} {{ t("génération") }}{{ n > 1 && locale === "fr" ? "s" : "" }}
             </option>
           </select></label
         >
@@ -294,8 +392,8 @@ function dragEnd() {
           v-if="lineagePerson"
           class="icon-btn"
           type="button"
-          aria-label="Quitter la vue de cette lignée"
-          title="Revenir à l’arbre complet"
+          :aria-label="t('Quitter la vue de cette lignée')"
+          :title="t('Revenir à l’arbre complet')"
           @click="emit('clearLineage')"
         >
           <X :size="17" />
@@ -304,10 +402,9 @@ function dragEnd() {
     </div>
     <div v-if="!treePersons.length" class="empty-state tree-empty">
       <span class="empty-icon"><Sprout :size="35" /></span>
-      <h3>Tout commence par une personne.</h3>
+      <h3>{{ t("Tout commence par une personne.") }}</h3>
       <p>
-        Ajoutez le patriarche, la matriarche ou la personne à l’origine de votre
-        histoire.
+        {{ t("Ajoutez le patriarche, la matriarche ou la personne à l’origine de votre histoire.") }}
       </p>
       <slot name="empty-action" />
     </div>
@@ -370,12 +467,12 @@ function dragEnd() {
               'node-female': people[node.personId]?.gender === 'female',
             }"
             :style="{ left: node.x + 'px', top: node.y + 'px' }"
-            :aria-label="`Voir la fiche de ${personName(people[node.personId])}`"
-            @click="emit('select', node.personId)"
+            :aria-label="`${t('Voir la fiche')} · ${personName(people[node.personId])}`"
+            @click="selectPerson(node.personId)"
           >
             <span v-if="node.personId === activeRootId" class="root-tag"
               ><Sprout :size="11" />
-              {{ lineagePerson ? "Personne recherchée" : "À l’origine de l’arbre" }}</span
+              {{ lineagePerson ? t("Personne recherchée") : t("À l’origine de l’arbre") }}</span
             >
             <div class="node-person">
               <Portrait
@@ -389,7 +486,7 @@ function dragEnd() {
               </div>
             </div>
             <div class="node-meta">
-              <span>{{ lifeDates(people[node.personId]) }}</span
+              <span>{{ lifeDates(people[node.personId], locale) }}</span
               ><span class="node-gen">G{{ node.generation + 1 }}</span>
             </div>
           </button>
@@ -398,36 +495,57 @@ function dragEnd() {
     </div>
     <footer class="tree-footer">
       <div class="tree-legend">
-        <span><i class="legend-parent" />Filiation</span
-        ><span><i class="legend-union" />Union</span
+        <span><i class="legend-parent" />{{ t("Filiation") }}</span
+        ><span><i class="legend-union" />{{ t("Union") }}</span
         ><span class="tree-help"
-          ><Move :size="13" />Déplacez-vous dans l’arbre</span
+          ><Move :size="13" />{{ t("Déplacez-vous dans l’arbre") }}</span
         >
       </div>
       <div class="zoom-controls">
         <button
           class="icon-btn"
-          aria-label="Dézoomer"
+          :aria-label="t('Dézoomer')"
           @click="changeZoom(-0.1)"
         >
           <Minus :size="16" /></button
         ><span>{{ Math.round(zoom * 100) }} %</span
-        ><button class="icon-btn" aria-label="Zoomer" @click="changeZoom(0.1)">
+        ><button class="icon-btn" :aria-label="t('Zoomer')" @click="changeZoom(0.1)">
           <Plus :size="16" /></button
         ><span class="control-divider" /><button
           class="icon-btn"
-          aria-label="Ajuster l’arbre à l’écran"
-          title="Ajuster à l’écran"
+          :aria-label="t('Ajuster l’arbre à l’écran')"
+          :title="t('Ajuster l’arbre à l’écran')"
           @click="fit"
         >
           <Maximize :size="17" /></button
         ><button
           class="icon-btn"
-          aria-label="Centrer sur l’origine de l’arbre"
-          :title="lineagePerson ? 'Recentrer la personne recherchée' : 'Retrouver l’origine'"
+          :aria-label="t('Centrer sur l’origine de l’arbre')"
+          :title="lineagePerson ? t('Recentrer la personne recherchée') : t('Retrouver l’origine')"
           @click="focusRoot"
         >
           <LocateFixed :size="17" />
+        </button><span class="control-divider" /><button
+          v-if="visibleNodes.length"
+          class="tree-print-control"
+          type="button"
+          :aria-label="t('Imprimer l’arbre en PDF')"
+          :title="t('Imprimer l’arbre en PDF')"
+          @click="printTree"
+        >
+          <Printer :size="17" />
+          <span>{{ t("Imprimer en PDF") }}</span>
+        </button><span class="control-divider" /><button
+          class="tree-fullscreen-control"
+          type="button"
+          :aria-label="t(isFullscreen ? 'Quitter le grand écran' : 'Afficher l’arbre en grand écran')"
+          :title="t(isFullscreen ? 'Quitter le grand écran' : 'Afficher l’arbre en grand écran')"
+          :aria-pressed="isFullscreen"
+          @click="toggleFullscreen"
+        >
+          <Minimize2 v-if="isFullscreen" :size="17" />
+          <Maximize2 v-else :size="17" />
+          <span>{{ t(isFullscreen ? "Quitter le grand écran" : "Grand écran") }}</span>
         </button>
       </div>
     </footer>

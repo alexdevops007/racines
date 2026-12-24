@@ -1,7 +1,7 @@
 # Journal de livraison — RACINES
 
 **Version : 0.1.0**  
-**Date : 22 décembre 2026**
+**Date : 23 décembre 2026**
 
 Ce journal consigne les travaux et résultats confirmés pour la préparation du starter. Il distingue les vérifications terminées des intégrations qui restent à exécuter.
 
@@ -10,7 +10,7 @@ Ce journal consigne les travaux et résultats confirmés pour la préparation du
 | Structure | Monorepo Nuxt/Vue, API Express, domaine généalogique partagé et configuration d’exploitation | Sources et documentation préparées pour le starter |
 | Multi-familles | Catalogue de tenants nommés, création par l’administration centrale et délégation au premier administrateur familial | Le compte central reste hors des routes familiales privées ; scénarios HTTP vérifiés avec l’adaptateur de test en mémoire |
 | Généalogie de démonstration | Familles fictives Kambala et Lukusa, 24 personnes, unions, filiations et huit récits | Données et portraits entièrement fictifs ; trois générations dans chaque arbre |
-| Validation du graphe et de la configuration | Cycles, références étrangères, doublons, limites biologiques, adoption, dates, ordre des fratries, statistiques, lignée, géométrie et validation des variables MongoDB | **18/18 tests du domaine et 3/3 tests de configuration réussis** |
+| Validation du graphe, des URLs et de la configuration | Cycles, références étrangères, doublons, limites biologiques, adoption, dates, ordre des fratries, statistiques, lignée, géométrie, routes de langue et variables MongoDB | **22/22 tests réussis**, dont 3 de configuration MongoDB et 1 de canonicalisation des URLs localisées |
 | Correction du dessin | Séparation des lignes de connexion de groupes parentaux distincts qui se touchaient dans l’un des arbres fictifs | Test de régression ajouté ; aucune carte ne se chevauche dans les deux exemples |
 | API et confidentialité | Connexion, séparation plateforme/tenant, CSRF, filiations, invitations, publication filtrée, révocation, images et export | **24/24 tests Express/Supertest réussis** avec `RACINES_TEST_DB=memory` |
 | Arbre public | Publication familiale désactivée par défaut et choix explicite des personnes visibles | Endpoint sans session testé ; lieux, biographies, récits, médias et personnes non publiées absents |
@@ -29,6 +29,9 @@ Ce journal consigne les travaux et résultats confirmés pour la préparation du
 | Statistiques de la famille | Six compteurs dans « Les membres » et calcul partagé limité au `familyId` courant ; genre non précisé affiché à part | Test de domaine réussi avec une fiche étrangère ignorée ; Chrome headless à 390 × 844 px : 2 colonnes, aucune erreur console ni débordement horizontal |
 | Documentation Render/Vercel | Procédure Atlas, R2 privé, API Render, frontend Vercel, proxy de même origine, bootstrap, recette et dépannage | Guide Markdown et PDF de 12 pages générés ; couverture inspectée, `.env.preprod` ignoré et protégé ; aucune connexion externe ni création de service effectuée |
 | Passage local vers Atlas | `docker-compose.yml` respecte désormais `MONGODB_URI`, production exige URI et nom de base explicites, valeurs modèles refusées et commande `npm run check:db` ajoutée | Syntaxe Compose validée et 3 tests de configuration réussis ; l’URI privée actuelle contient encore `<db_password>`, donc aucune connexion Atlas réussie n’est revendiquée |
+| Interface multilingue | Traductions FR/EN/LN, français par défaut, préfixes d’URL privés/publics/invitations, formats de date localisés et préférence persistante | Chrome headless : `/` → `/fr`, sélection EN → `/en`, rechargement → `/en`, sélection LN → `/ln`, puis ouverture directe d’une page publique LN traduite ; à 390 × 844 px, passage FR → EN au clavier, focus conservé et aucune largeur excédentaire ; données métier laissées dans leur stockage unique |
+| Grand écran de l’arbre | Contrôle FR/EN/LN dans le pied de l’arbre, API plein écran avec repli couvrant la fenêtre, zoom/déplacement conservés, libellé et `aria-pressed` réactifs, sortie par le bouton ou `Échap` | Chrome headless : activation avec `Entrée`, panneau de **1440 × 900 px**, repli mobile de **390 × 844 px** avec zone d’arbre de 707 px de haut, puis fermeture par `Échap` ; l’API native a été refusée par l’environnement headless et le repli prévu a donc été exercé |
+| Impression PDF de l’arbre | Aperçu premium distinct, cartes et connecteurs vectoriels, feuilles A4 paysage numérotées, chevauchement empêchant la coupe des cartes, commandes imprimer/fermer et traductions FR/EN/LN | Chrome headless : arbre Kambala réparti sur **2 feuilles**, 20 occurrences de cartes pour 14 membres uniques à cause du recouvrement, **0 carte tronquée**, 0 image matricielle ; PDF réel de **314 873 octets**, en-tête `%PDF` et exactement 2 pages ; bouton focalisé puis activé avec `Entrée` à 390 × 844 px |
 | Dernière compilation de démonstration | Génération de l’aperçu statique avec la retouche du repère fondateur | Réussie |
 | Affichage mobile final | Observation dans une iframe de 390 × 844 px | Zoom initial de 100 %, carte du fondateur lisible, menu ouvrable et refermable ; aucun débordement horizontal de la page |
 | Contrôle de largeur mobile | Largeur du document et largeur défilable de 375 px dans l’iframe de 390 px | Égalité vérifiée ; les 15 px restants correspondent à la barre de défilement. Ce contrôle ne constitue pas une recette sur appareil physique |

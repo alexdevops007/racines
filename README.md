@@ -1,6 +1,6 @@
 # RACINES — Notre maison de famille
 
-**Starter v0.1.0 · 19 décembre 2026 · Interface française**
+**Starter v0.1.0 · 23 décembre 2026 · Interface FR/EN/LN, français par défaut**
 
 Une plateforme pour créer des espaces familiaux autonomes, conserver leur histoire et explorer les liens entre générations. L’**administrateur central** crée les familles et délègue chacune à son premier administrateur familial ; il n’accède pas automatiquement aux arbres privés. Chaque famille possède son propre arbre, ses membres, ses récits, ses photos et ses autorisations.
 
@@ -8,7 +8,7 @@ Une plateforme pour créer des espaces familiaux autonomes, conserver leur histo
 
 | Module | Fonctions |
 | --- | --- |
-| Arbre | Générations, portraits, unions, filiations, fratries de l’aîné au plus jeune, zoom, déplacement, recherche filtrée, vue de lignée et choix de la racine |
+| Arbre | Générations, portraits, unions, filiations, fratries de l’aîné au plus jeune, zoom, déplacement, grand écran, impression PDF A4 vectorielle, recherche filtrée, vue de lignée et choix de la racine |
 | Personnes | Ajout, consultation, modification et suppression des fiches ; statistiques familiales par genre et statut de vie ; prénom, nom, dates, lieux, activité et biographie |
 | Relations | Parents biologiques, adoption, tutelle, plusieurs unions, parent inconnu, enfant sans union renseignée |
 | Mémoire | Présentation et histoire de la famille, récits datés, frise chronologique |
@@ -16,6 +16,7 @@ Une plateforme pour créer des espaces familiaux autonomes, conserver leur histo
 | Accès | Connexion avec affichage/masquage du mot de passe, déconnexion privée, invitations à usage unique, administrateur/contributeur/lecteur, révocation d'un accès |
 | Administration centrale | Création des familles et invitation de leur premier administrateur, sans accès automatique aux données généalogiques |
 | Administration familiale | Réglages, comptes et rôles, journal récent, export JSON et publication contrôlée d’un arbre public |
+| Langues | Français par défaut, anglais et lingala ; URLs localisées et préférence conservée dans le navigateur |
 | Stockage | MongoDB en Docker local, connexion Atlas en préproduction ; photos privées en local ou Cloudflare R2 |
 
 Les personnes présentes dans l'aperçu sont **entièrement fictives** : 14 personnes dans la famille Kambala, 10 dans la famille Lukusa, trois générations et huit récits. Les portraits adultes sont des illustrations générées. Aucun de ces liens ne décrit votre famille réelle.
@@ -110,6 +111,14 @@ npm run dev:full
 
 Ouvrir **http://localhost:3000**. Nuxt relaie `/api` vers Express sur le port 4000. Pour reprendre ensuite le lancement Docker complet, remettre `APP_ORIGIN=http://localhost:8080` dans `.env` et recréer l'API avec `docker compose up -d`.
 
+## Langues et URLs
+
+L’interface propose le français (`/fr`), l’anglais (`/en`) et le lingala (`/ln`). Le français est utilisé lors de la première visite ; la racine `/` redirige ensuite vers la langue conservée. Le sélecteur de langue est disponible sur la connexion, l’administration centrale, l’espace familial et l’arbre public. Il conserve la préférence pendant un an dans le stockage local et dans le cookie `racines_locale`.
+
+Les routes gardent leur structure après le préfixe : par exemple `/fr/public/famille-kambala`, `/en/public/famille-kambala` et `/ln/public/famille-kambala` désignent la même publication. Les liens d’invitation conservent également la langue active. Vercel et Caddy renvoient ces URLs directes vers la SPA.
+
+Le changement de langue ne duplique ni ne transforme les données familiales. Les fiches, relations, récits et médias restent les mêmes documents MongoDB, protégés par le même `familyId`. Les textes écrits par les familles sont affichés tels qu’ils ont été saisis ; seules l’interface et la présentation des dates sont traduites.
+
 ## Créer et administrer une famille
 
 1. Se connecter avec le compte central, créer une famille nommée et renseigner l’adresse de son premier administrateur.
@@ -132,6 +141,10 @@ Dans **Arbre généalogique** ou **Les membres**, rechercher par prénom, nom, l
 La page **Les membres** résume la famille avec le nombre total de fiches, d’hommes, de femmes, de personnes ayant choisi « Autre », de personnes vivantes et de personnes décédées. Le statut de décès repose sur la date de décès renseignée ; une fiche sans date de décès est comptée parmi les vivants. Les genres non précisés restent distingués et ne sont pas ajoutés artificiellement à « Autres ».
 
 Chaque résultat permet d’ouvrir la fiche ou de choisir **Voir sa lignée**. Cette vue conserve uniquement ses ascendants, ses descendants et les partenaires utiles au contexte ; elle peut ensuite être limitée aux ascendants ou aux descendants. Les liens reposent uniquement sur les filiations et unions explicitement enregistrées. La même recherche est disponible sur l’arbre public par nom ou année, uniquement parmi les personnes que la famille a choisi de publier ; les lieux privés ne sont jamais transmis à cette page.
+
+Le bouton **Grand écran**, placé avec les contrôles de zoom sous l’arbre, étend l’arbre à toute la fenêtre tout en conservant le déplacement, le zoom et les filtres. Il utilise le plein écran du navigateur lorsqu’il est disponible, avec une vue agrandie de secours sinon. Le même bouton ou la touche `Échap` ramène à la page normale.
+
+Le bouton **Imprimer en PDF** ouvre un aperçu dédié de l’arbre actuellement affiché. Le document est découpé automatiquement en feuilles A4 paysage numérotées, avec un chevauchement calculé pour qu’aucune carte de personne ne soit coupée. Les cartes, textes et liens sont rendus en éléments vectoriels : ils restent nets au zoom et à l’impression, quelle que soit la largeur ou la hauteur du graphe produit. L’aperçu permet de relire les feuilles avant de choisir **Imprimer en PDF**, puis « Enregistrer au format PDF » dans le dialogue du navigateur. Une recherche, une lignée ou un filtre de génération actif est respecté. Les portraits privés ne sont pas copiés dans ce document.
 
 ## Donner un accès
 
@@ -173,7 +186,7 @@ L'aperçu Sites privé présente l'interface et les données fictives. L'applica
 
 | Chemin | Contenu |
 | --- | --- |
-| `apps/web` | Nuxt 4, Vue 3, Tailwind 4, composants et interface française |
+| `apps/web` | Nuxt 4, Vue 3, Tailwind 4, composants et interface FR/EN/LN |
 | `apps/api/src` | Express 5, MongoDB, sessions, invitations et médias privés |
 | `apps/api/test` | Tests d'intégration API et d'isolation sur un vrai processus MongoDB temporaire |
 | `packages/domain` | Modèle généalogique, exemples, contrôles et disposition du graphe |
@@ -208,4 +221,4 @@ La commande change uniquement le mot de passe et révoque toutes les sessions de
 
 ## Périmètre de cette version
 
-Le socle comprend les parcours familiaux essentiels. L'import GEDCOM, l'impression PDF de l'arbre, les emails automatiques, la 2FA, l'historique complet de chaque version de fiche et les très grands arbres ne sont pas inclus. L'export JSON contient les fiches et les métadonnées des médias, pas les fichiers photo : les sauvegardes doivent donc couvrir **MongoDB et le stockage des images**. Les identifiants réels Atlas/R2 et le domaine de déploiement sont à renseigner dans votre environnement.
+Le socle comprend les parcours familiaux essentiels et l’impression PDF paginée de l’arbre. L'import GEDCOM, les emails automatiques, la 2FA, l'historique complet de chaque version de fiche et la navigation interactive optimisée pour plusieurs milliers de personnes ne sont pas inclus. L'export JSON contient les fiches et les métadonnées des médias, pas les fichiers photo : les sauvegardes doivent donc couvrir **MongoDB et le stockage des images**. Les identifiants réels Atlas/R2 et le domaine de déploiement sont à renseigner dans votre environnement.

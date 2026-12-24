@@ -9,6 +9,7 @@ import type { Person, Union, ParentLink } from "@racines/domain";
 type RecordData = Record<string, any>;
 const DEMO_KEY = "racines-demo-v2";
 export function useFamilyApp() {
+  const { t } = useAppLocale();
   const config = useRuntimeConfig();
   const demo = String(config.public.demoMode) === "true";
   const apiBase = String(config.public.apiBase || "/api").replace(/\/$/, "");
@@ -66,7 +67,7 @@ export function useFamilyApp() {
   }
   function checkEdit(admin = false) {
     if (admin ? !canAdmin.value : !canEdit.value)
-      throw new Error("Votre accès ne permet pas cette modification.");
+      throw new Error(t("Votre accès ne permet pas cette modification."));
   }
   async function request(path: string, method = "GET", body?: any) {
     try {
@@ -88,11 +89,11 @@ export function useFamilyApp() {
         clearFamilyData();
       }
       throw new Error(
-        e?.data?.error?.message ||
+        (e?.data?.error?.message && t(e.data.error.message)) ||
           e?.data?.message ||
           (e?.response?.status === 401
-            ? "Connectez-vous pour accéder à votre famille."
-            : "La connexion est momentanément indisponible. Réessayez."),
+            ? t("Connectez-vous pour accéder à votre famille.")
+            : t("La connexion est momentanément indisponible. Réessayez.")),
       );
     }
   }
@@ -297,7 +298,7 @@ export function useFamilyApp() {
     demoData = createDemoData();
     persistDemo();
     await switchDemoRole("demo-admin");
-    notify("La démonstration a été réinitialisée.");
+    notify(t("La démonstration a été réinitialisée."));
   }
   const familyPath = () => `/families/${encodeURIComponent(familyId.value)}`;
   async function savePerson(values: RecordData, id?: string) {
@@ -323,9 +324,9 @@ export function useFamilyApp() {
     let person;
     if (demo) {
       if (!data.firstName?.trim())
-        throw new Error("Le prénom est obligatoire.");
+        throw new Error(t("Le prénom est obligatoire."));
       if (data.birthDate && data.deathDate && data.deathDate < data.birthDate)
-        throw new Error("Le décès doit être postérieur à la naissance.");
+        throw new Error(t("Le décès doit être postérieur à la naissance."));
       person = id
         ? demoData.persons.find(
             (p: any) => p.id === id && p.familyId === familyId.value,
@@ -335,7 +336,7 @@ export function useFamilyApp() {
             familyId: familyId.value,
             createdAt: new Date().toISOString(),
           };
-      if (!person) throw new Error("Cette personne est introuvable.");
+      if (!person) throw new Error(t("Cette personne est introuvable."));
       const updated = {
         ...person,
         ...data,
@@ -381,9 +382,11 @@ export function useFamilyApp() {
     if (wasEmpty) await loadFamilies();
     else await loadFamily();
     notify(
-      id
-        ? "La fiche a été mise à jour."
-        : "Une nouvelle personne rejoint l’arbre.",
+      t(
+        id
+          ? "La fiche a été mise à jour."
+          : "Une nouvelle personne rejoint l’arbre.",
+      ),
     );
     return person;
   }
@@ -411,7 +414,7 @@ export function useFamilyApp() {
         "DELETE",
       );
     await loadFamily();
-    notify("La fiche et ses liens ont été supprimés.");
+    notify(t("La fiche et ses liens ont été supprimés."));
   }
   async function addLink(values: RecordData) {
     checkEdit();
@@ -434,7 +437,7 @@ export function useFamilyApp() {
       persistDemo();
     } else await request(`${familyPath()}/parent-links`, "POST", values);
     await loadFamily();
-    notify("Le lien familial a été ajouté.");
+    notify(t("Le lien familial a été ajouté."));
   }
   async function addUnion(values: RecordData) {
     checkEdit();
@@ -457,7 +460,7 @@ export function useFamilyApp() {
       persistDemo();
     } else await request(`${familyPath()}/unions`, "POST", values);
     await loadFamily();
-    notify("L’union a été enregistrée.");
+    notify(t("L’union a été enregistrée."));
   }
   async function removeRelation(kind: string, id: string) {
     checkEdit();
@@ -474,13 +477,13 @@ export function useFamilyApp() {
         "DELETE",
       );
     await loadFamily();
-    notify("Le lien a été supprimé.");
+    notify(t("Le lien a été supprimé."));
   }
   async function saveStory(values: RecordData, id?: string) {
     checkEdit();
     if (demo) {
       if (!values.title?.trim() || !values.content?.trim())
-        throw new Error("Un titre et un récit sont nécessaires.");
+        throw new Error(t("Un titre et un récit sont nécessaires."));
       if (id)
         Object.assign(
           demoData.stories.find(
@@ -503,7 +506,7 @@ export function useFamilyApp() {
         values,
       );
     await loadFamily();
-    notify("Votre récit a été enregistré.");
+    notify(t("Votre récit a été enregistré."));
   }
   async function deleteStory(id: string) {
     checkEdit();
@@ -518,7 +521,7 @@ export function useFamilyApp() {
         "DELETE",
       );
     await loadFamily();
-    notify("Le récit a été supprimé.");
+    notify(t("Le récit a été supprimé."));
   }
   function photoUrl(person: RecordData) {
     if (person.photoId) return mediaUrl(person.photoId);
@@ -536,9 +539,9 @@ export function useFamilyApp() {
   ) {
     checkEdit();
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
-      throw new Error("Choisissez une image JPEG, PNG ou WebP.");
+      throw new Error(t("Choisissez une image JPEG, PNG ou WebP."));
     if (file.size > 8 * 1024 * 1024)
-      throw new Error("Cette photo dépasse la limite de 8 Mo.");
+      throw new Error(t("Cette photo dépasse la limite de 8 Mo."));
     if (demo) {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -575,7 +578,7 @@ export function useFamilyApp() {
       await request(`${familyPath()}/media`, "POST", data);
     }
     await loadFamily();
-    notify("La photo a été ajoutée à vos souvenirs.");
+    notify(t("La photo a été ajoutée à vos souvenirs."));
   }
   async function deleteMedia(id: string) {
     checkEdit();
@@ -591,7 +594,7 @@ export function useFamilyApp() {
         "DELETE",
       );
     await loadFamily();
-    notify("La photo a été supprimée.");
+    notify(t("La photo a été supprimée."));
   }
   async function saveFamily(values: RecordData) {
     checkEdit(true);
@@ -604,11 +607,11 @@ export function useFamilyApp() {
       persistDemo();
     } else await request(familyPath(), "PATCH", values);
     await loadFamilies();
-    notify("Votre espace familial a été mis à jour.");
+    notify(t("Votre espace familial a été mis à jour."));
   }
   async function createPlatformFamily(name: string, adminEmail: string) {
     if (!user.value?.isPlatformAdmin)
-      throw new Error("Cette action est réservée à l’administration centrale.");
+      throw new Error(t("Cette action est réservée à l’administration centrale."));
     let result;
     if (demo) {
       const base = name
@@ -646,12 +649,12 @@ export function useFamilyApp() {
       });
     }
     await loadPlatformFamilies();
-    notify("La famille et l’invitation de son administrateur sont prêtes.");
+    notify(t("La famille et l’invitation de son administrateur sont prêtes."));
     return result;
   }
   async function invitePlatformAdmin(familyId: string, email: string) {
     if (!user.value?.isPlatformAdmin)
-      throw new Error("Cette action est réservée à l’administration centrale.");
+      throw new Error(t("Cette action est réservée à l’administration centrale."));
     const result = demo
       ? {
           invitation: {
@@ -666,7 +669,7 @@ export function useFamilyApp() {
           "POST",
           { email },
         );
-    notify("L’invitation administrateur est prête.");
+    notify(t("L’invitation administrateur est prête."));
     return result;
   }
   async function invite(email: string, inviteRole: string) {
@@ -695,7 +698,7 @@ export function useFamilyApp() {
       const member = demoData.memberships.find(
         (m: any) => m.id === id && m.familyId === familyId.value,
       );
-      if (!member) throw new Error("Ce membre est introuvable.");
+      if (!member) throw new Error(t("Ce membre est introuvable."));
       if (
         member.role === "admin" &&
         newRole !== "admin" &&
@@ -716,7 +719,7 @@ export function useFamilyApp() {
         { role: newRole },
       );
     await loadFamilies();
-    notify("Les droits du membre ont été mis à jour.");
+    notify(t("Les droits du membre ont été mis à jour."));
   }
   async function deleteMember(id: string) {
     checkEdit(true);
@@ -744,7 +747,7 @@ export function useFamilyApp() {
         "DELETE",
       );
     await loadFamilies();
-    notify("Cet accès a été retiré.");
+    notify(t("Cet accès a été retiré."));
   }
   async function exportFamily() {
     checkEdit();
@@ -767,7 +770,7 @@ export function useFamilyApp() {
     a.download = `racines-${familyId.value}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    notify("L’export de cette famille a été téléchargé.");
+    notify(t("L’export de cette famille a été téléchargé."));
   }
   return {
     demo,

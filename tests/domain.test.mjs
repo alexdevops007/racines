@@ -12,6 +12,9 @@ import {
   lifeDates,
   getFamilyMemberStats,
   getLineagePersonIds,
+  localeFromPath,
+  localePath,
+  pathWithoutLocale,
   TREE_CARD_WIDTH,
   TREE_CARD_HEIGHT,
 } from "../packages/domain/index.js";
@@ -40,6 +43,17 @@ const union = (a, b, extras = {}) => ({
   ...extras,
 });
 const rejects = (fn, code) => assert.throws(fn, (error) => error.code === code);
+
+test("locale URLs keep private, public and invitation routes canonical", () => {
+  assert.equal(localeFromPath("/en/public/famille-kambala"), "en");
+  assert.equal(localeFromPath("/public/famille-kambala"), null);
+  assert.equal(localePath("/", "fr"), "/fr");
+  assert.equal(
+    localePath("/fr/public/famille-kambala?invitation=token#tree", "ln"),
+    "/ln/public/famille-kambala?invitation=token#tree",
+  );
+  assert.equal(pathWithoutLocale("/en/public/famille-kambala"), "/public/famille-kambala");
+});
 
 test("fixture data is fictional, independent per call and family-scoped", () => {
   const demo = createDemoData();
@@ -398,6 +412,8 @@ test("empty trees and incomplete display information have predictable fallbacks"
     "1954 – 2020",
   );
   assert.equal(lifeDates({}), "Dates à renseigner");
+  assert.equal(lifeDates({}, "en"), "Dates not provided");
+  assert.equal(lifeDates({ birthDate: "1954-01-01" }, "ln"), "1954 – lelo");
 });
 
 test("family member statistics stay scoped and split gender and life status", () => {
