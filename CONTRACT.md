@@ -17,6 +17,7 @@ Types:
 
 API contract:
 - GET `/health` -> `{status:'ok'}`; GET `/auth/session` -> `{user,csrfToken}` or 401.
+- GET `/workspace` -> `{user,csrfToken,families,platformFamilies,tree}` or 401. The startup response contains either the current authorized family and its tree, the central directory, or empty family data when membership is absent. The family comes from the authenticated account and current membership. Stories, media, members and audit are fetched when their page is opened.
 - POST `/auth/login` `{email,password}` -> `{user,csrfToken}`; POST `/auth/logout` -> `{ok:true}`.
 - POST `/auth/accept-invitation` `{token,name,password}` -> `{user,csrfToken}`. Invitations expire after 72 hours and are single-use. An existing account must supply its current password; an ordinary account already bound to another family cannot accept the invitation.
 - GET `/public/families/:slug` -> public family identity plus only persons explicitly marked `isPublic` and relationships whose endpoints are public. No authentication, biographies, locations, stories or media.
@@ -30,7 +31,7 @@ API contract:
 - POST `/families/:fid/parent-links` `{parentId,childId,kind}` -> `{parentLink}`; DELETE `/parent-links/:id` -> `{ok:true}`.
 - POST `/families/:fid/unions` `{partnerIds,status,startDate,endDate}` -> `{union}`; DELETE `/unions/:id` -> `{ok:true}`.
 - GET `/families/:fid/stories` -> `{stories}`; POST same `{title,content,date,category,photoId?}` -> `{story}`; PATCH `/:id` -> `{story}`; DELETE `/:id` -> `{ok:true}`.
-- GET `/families/:fid/media` -> `{media}`; POST same multipart `file`, `title`, `caption`, optional `personId` -> `{media}`. Backend normalizes JPEG/PNG/WebP with sharp, max 8 MiB / 40 megapixels; store privately in R2 or local private filesystem. If personId provided, set Person.photoId. DELETE `/:id` -> `{ok:true}`. GET `/:id/content` rechecks authentication, the ordinary account's fixed family and current membership, then serves private image bytes.
+- GET `/families/:fid/media` -> `{media}`; POST same multipart `file`, `title`, `caption`, optional `personId` -> `{media}`. Backend normalizes JPEG/PNG/WebP with sharp, max 8 MiB / 40 megapixels; store the full normalized file and a 640px thumbnail privately in R2 or local private filesystem. If personId provided, set Person.photoId. DELETE `/:id` -> `{ok:true}` and deletes both objects. GET `/:id/content` rechecks authentication, the ordinary account's fixed family and current membership, then serves private image bytes. Optional `?size=thumb` requests the thumbnail, derived on demand for legacy records. Neither storage key is exposed. All API responses remain `no-store`.
 - GET `/families/:fid/members` -> `{members}` admin only; POST `/families/:fid/invitations` `{email,role}` -> `{invitation:{id,email,role,expiresAt},token}` token displayed once to admin, manually share (no email sent).
 - PATCH `/families/:fid/members/:id` `{role}` -> `{membership}`; DELETE same -> `{ok:true}`; protect last admin.
 - GET `/families/:fid/audit` -> `{events}` admin only, recent 100.

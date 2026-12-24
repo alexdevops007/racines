@@ -8,11 +8,20 @@
       "destination": "https://racines-api-preprod.onrender.com/api/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!_nuxt/).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/_nuxt/([^/]+)\\.(js|css|woff2?)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
     {
       "source": "/api/:path*",
       "headers": [

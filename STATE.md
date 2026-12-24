@@ -1,7 +1,7 @@
 # État du projet — RACINES
 
 **Version : 0.1.0**  
-**Date du constat : 23 décembre 2026**
+**Date du constat : 24 décembre 2026**
 **État : socle multi-familles implémenté, testé et compilé ; connexions de déploiement réelles à vérifier.**
 
 ## Périmètre livré
@@ -20,12 +20,14 @@ Ces deux arbres peuvent aussi être imprimés depuis un aperçu A4 paysage. Le f
 
 L’interface est disponible en français, anglais et lingala, avec le français par défaut. Les URLs privées, publiques et d’invitation portent `/fr`, `/en` ou `/ln`. La préférence est conservée dans le navigateur ; les données familiales restent des documents MongoDB uniques, indépendants de la langue d’affichage.
 
+Le chargement initial authentifié passe par `/api/workspace`. Les données secondaires sont demandées à l'ouverture de leur rubrique, le placement de l'arbre est mutualisé et les nouveaux médias disposent d'une miniature privée de 640 px maximum. Les ressources Nuxt versionnées sont configurées pour être mises en cache par Caddy et Vercel, tandis que l'API conserve `no-store`.
+
 ## Vérifications confirmées
 
-| Vérification | État au 23 décembre 2026 |
+| Vérification | État au 24 décembre 2026 |
 | --- | --- |
 | Règles, placement, ordre des fratries, statistiques, lignée et URLs localisées | **22 tests sur 22 réussis**, dont 3 pour la configuration MongoDB et 1 pour les routes de langue |
-| Routes, séparation plateforme/familles, publication et proxy Express/Supertest | **24 tests sur 24 réussis**, avec `RACINES_TEST_DB=memory` explicite |
+| Routes, séparation plateforme/familles, publication, miniatures et proxy Express/Supertest | **25 tests sur 25 réussis**, avec `RACINES_TEST_DB=memory` explicite |
 | Contrôle TypeScript du frontend | Réussi |
 | Compilation du frontend en mode réel, `build:live` | Réussie |
 | Publication de l’aperçu Sites privé | Succès confirmé par le service de déploiement |
@@ -44,6 +46,8 @@ L’interface est disponible en français, anglais et lingala, avec le français
 | Interface multilingue | Chrome headless : français initial, passages EN/LN, URLs et attribut `lang` mis à jour, préférence conservée après rechargement et page publique LN directe traduite ; sélecteur utilisé au clavier à 390 × 844 px sans débordement |
 | Grand écran de l’arbre | Chrome headless : ouverture avec `Entrée` à **1440 × 900 px**, panneau couvrant la fenêtre, état accessible mis à jour ; vue de secours également contrôlée à **390 × 844 px** et fermeture avec `Échap` |
 | Impression PDF de l’arbre | Chrome headless : aperçu Kambala en **2 feuilles A4 paysage**, 14 membres uniques, 0 carte tronquée, 0 image matricielle ; PDF `%PDF` de **314 873 octets** et exactement 2 pages ; ouverture au clavier contrôlée à **390 × 844 px** |
+| Rapidité du chargement | Chromium, compilation réelle et API Express sur base de test en mémoire avec délai de 120 ms par requête : **7 → 1** appels au démarrage, médiane de 3 chargements **418 → 176 ms** pour 14 membres. Navigation clavier à 390 × 844 px : récits 1 appel, galerie 1, administration 2, annuaire/arbre 0. Arbre public et catalogue central : 1 appel chacun. Accès révoqué : données effacées et nouvel état vérifié. Miniatures 640 px et compatibilité des anciennes photos vérifiées par les tests API. |
+| Serveur de développement local actif | Lecture seule via `localhost:3000` : `/fr` HTTP 200 en 12 ms, `/api/health` HTTP 200 en 104 ms, `/api/workspace` anonyme HTTP 401 en 6 ms. Ces mesures HTTP ne couvrent pas le rendu d'une famille réelle. |
 
 Les tests HTTP utilisent la véritable application Express avec un adaptateur de base en mémoire et un stockage média simulé. Ils ne valident pas la persistance d’un serveur MongoDB réel. Le détail des résultats et de leurs limites figure dans [docs/VALIDATION.md](docs/VALIDATION.md).
 
@@ -62,6 +66,7 @@ Le navigateur a constaté l’écran d’authentification de l’hébergement pr
 - Exécution de la CI configurée avec un service MongoDB réel.
 - Remplacement local du marqueur `<db_password>`, autorisation réseau de l’hôte puis validation avec `npm run check:db` sur le cluster Atlas choisi ; import/lecture privés dans le bucket R2 choisi.
 - Création effective des projets Render/Vercel, confirmation de leurs URL et recette du proxy externe `/api`.
+- Mesures des temps de chargement sur les instances Render/Vercel et Atlas réelles, à chaud et après mise en veille, y compris l'accès aux miniatures R2. Le benchmark local utilise une latence simulée, sans connexion aux fournisseurs.
 - Recette du portail réel avec un compte central, deux administrateurs familiaux et les identifiants d’intégration de préproduction.
 
 ## Limites de cette version

@@ -1,6 +1,6 @@
 # Validation de livraison — RACINES 0.1.0
 
-**Date du relevé : 23 décembre 2026**
+**Date du relevé : 24 décembre 2026**
 
 Le domaine généalogique, les routes Express avec leur contrôle d’accès, le contrôle TypeScript et la compilation du frontend ont été vérifiés. Les services MongoDB, Atlas et R2 réels nécessitent encore une recette dans l’environnement de déploiement.
 
@@ -9,7 +9,7 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 | Contrôle | Résultat | Ce que le résultat établit |
 | --- | --- | --- |
 | `npm test` | **22/22 réussis** | 18 contrôles généalogiques, 3 contrôles de configuration MongoDB et 1 contrôle des URLs FR/EN/LN |
-| `RACINES_TEST_DB=memory npm run test:api` | **24/24 réussis** | Comportement des routes de la vraie application Express via Supertest, avec base et stockage de test en mémoire |
+| `RACINES_TEST_DB=memory npm run test:api` | **25/25 réussis** | Comportement des routes de la vraie application Express via Supertest, avec base et stockage de test en mémoire, dont démarrage groupé et miniatures privées |
 | `npm run typecheck` | Réussi | Compatibilité des types du frontend à l’état vérifié |
 | `npm run build:live` | Réussi | Génération du frontend en mode réel, sans exécution des services externes |
 | Dernière compilation statique de démonstration | Réussie | Génération de l’aperçu comprenant l’ajustement final du repère fondateur |
@@ -25,6 +25,7 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 | Navigation multilingue dans Chrome headless | Réussie | Français par défaut, bascules EN/LN, préfixes d’URL, attribut `lang`, persistance après rechargement et page publique LN directe ; sélecteur clavier sans débordement à 390 × 844 px |
 | Grand écran de l’arbre dans Chrome headless | Réussi | Activation clavier, panneau couvrant 1440 × 900 px, contrôle mobile 390 × 844 px, état accessible et sortie avec `Échap` |
 | Impression PDF de l’arbre dans Chrome headless | Réussie | Aperçu Kambala : 2 feuilles, 14 membres uniques, 0 carte tronquée, 0 image matricielle ; PDF `%PDF` de 314 873 octets et 2 pages ; activation clavier mobile vérifiée |
+| Optimisation de chargement | Réussie en simulation locale | Chromium, API Express en mémoire avec délai de 120 ms par requête et 14 cartes affichées : 7 appels contre 1, médiane de 418 ms contre 176 ms sur trois chargements. Navigation à 390 × 844 px au clavier, sans débordement ; récits/galerie/admin chargés à la demande. Arbre public et catalogue central : 1 appel chacun. Révocation suivie de l'effacement des données et d'une nouvelle vérification. |
 
 Le dernier ajustement du repère fondateur a été vérifié sur la dernière démonstration compilée : au zoom initial de 100 % en vue mobile, sa carte reste lisible.
 
@@ -50,7 +51,7 @@ Le calcul produit un arbre Kambala de **1 404 × 552 px** et un arbre Lukusa de 
 
 ## 3. Couverture et limites des tests API
 
-Les tests se trouvent dans [apps/api/test/security.test.js](../apps/api/test/security.test.js). Les **24 scénarios réussis** exercent notamment l’authentification, les cookies, la séparation entre administration centrale et tenants, la création d’une famille et de son premier administrateur, l’isolation des espaces, les rôles, le contrôle d’origine, le jeton CSRF, les invitations à usage unique, la révocation d’un accès, la publication filtrée, la déconnexion et le traitement de `X-Forwarded-For` par le proxy Nuxt local.
+Les tests se trouvent dans [apps/api/test/security.test.js](../apps/api/test/security.test.js). Les **25 scénarios réussis** exercent notamment l’authentification, les cookies, la séparation entre administration centrale et tenants, la création d’une famille et de son premier administrateur, l’isolation des espaces, les rôles, le contrôle d’origine, le jeton CSRF, les invitations à usage unique, la révocation d’un accès, la publication filtrée, la déconnexion et le traitement de `X-Forwarded-For` par le proxy Nuxt local. Le nouveau scénario vérifie le démarrage `/api/workspace`, avec refus d'une deuxième famille et retrait des données après révocation. Le test média vérifie également la taille des miniatures, leur confidentialité, la compatibilité des anciens enregistrements et la suppression des deux objets.
 
 Ils vérifient aussi le refus des références photo étrangères, la protection de la racine lors d’une suppression, les limites de filiation biologique, le décodage et la normalisation d’images, ainsi que l’exclusion des clés privées dans les réponses et exports. Un compte ordinaire ne peut pas élargir son accès à la seconde famille au moyen d’une invitation ou d’une adhésion supplémentaire.
 

@@ -131,6 +131,36 @@ test('a member sees only their family; central administration stays outside fami
   await central.agent.get('/api/families/family-a/tree').expect(404);
 });
 
+test('workspace bootstrap returns only the current authorized tree or central directory, with no cache', async () => {
+  await request(app).get('/api/workspace').expect(401);
+  const viewer = await login('viewer-a');
+  await db.collection('memberships').insertOne({ id: 'stray', familyId: 'family-b', userId: 'viewer-a', role: 'admin' });
+  const workspace = await viewer.agent.get('/api/workspace?familyId=family-b').expect(200);
+  assert.equal(workspace.headers['cache-control'], 'no-store');
+  assert.deepEqual(workspace.body.families.map(family => [family.id, family.role]), [['family-a', 'viewer']]);
+  assert.equal(workspace.body.tree.persons.length, 4);
+  assert.ok(workspace.body.tree.persons.every(person => person.familyId === 'family-a'));
+  assert.deepEqual(workspace.body.platformFamilies, []);
+  assert.equal('stories' in workspace.body, false);
+  assert.equal('media' in workspace.body, false);
+  assert.equal('members' in workspace.body, false);
+  assert.equal('events' in workspace.body, false);
+  assert.equal(JSON.stringify(workspace.body).includes('SECRET-B'), false);
+  await db.collection('memberships').deleteOne({ id: 'membership-viewer-a' });
+  const revoked = await viewer.agent.get('/api/workspace').expect(200);
+  assert.deepEqual(revoked.body.families, []);
+  assert.equal(revoked.body.tree, null);
+
+  const central = await login('central');
+  await db.collection('memberships').insertOne({ id: 'legacy-central', familyId: 'family-a', userId: 'central', role: 'admin' });
+  const directory = await central.agent.get('/api/workspace').expect(200);
+  assert.equal(directory.body.tree, null);
+  assert.deepEqual(directory.body.families, []);
+  assert.equal(directory.body.platformFamilies.length, 2);
+  assert.equal(directory.body.platformFamilies.find(family => family.id === 'family-a').adminCount, 1);
+  assert.equal(JSON.stringify(directory.body).includes('Histoire privée A'), false);
+});
+
 test('central administration creates a tenant and delegates it to its first family admin', async () => {
   const central = await login('central');
   const created = await send(central, 'post', '/api/platform/families', {
@@ -267,11 +297,31 @@ test('authenticated image read hides the object key; export omits credentials an
 test('uploads validate actual image bytes and normalize valid photos privately', async () => {
   const admin = await login();
   await admin.agent.post('/api/families/family-a/media').set('Origin', origin).set('X-CSRF-Token', admin.csrf).attach('file', Buffer.from('<script>alert(1)</script>'), { filename: 'fake.jpg', contentType: 'image/jpeg' }).expect(422);
-  const image = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#6655bb' } }).png().toBuffer();
+  const image = await sharp({ create: { width: 1200, height: 1000, channels: 3, background: '#6655bb' } }).png().toBuffer();
   const result = await admin.agent.post('/api/families/family-a/media').set('Origin', origin).set('X-CSRF-Token', admin.csrf).field('title', 'Portrait test').field('personId', 'a-child').attach('file', image, { filename: 'portrait.png', contentType: 'image/png' }).expect(201);
   assert.equal(result.body.media.contentType, 'image/webp');
-  assert.equal(blobs.size, 1);
+  assert.equal(blobs.size, 2);
+  assert.equal('thumbnailKey' in result.body.media, false);
+  const mediaId = result.body.media.id;
+  const stored = await db.collection('media').findOne({ id: mediaId });
+  const preview = await admin.agent.get(`/api/families/family-a/media/${mediaId}/content?size=thumb`).expect(200).expect('Cache-Control', 'no-store');
+  const original = await admin.agent.get(`/api/families/family-a/media/${mediaId}/content`).expect(200);
+  assert.equal((await sharp(preview.body).metadata()).width, 640);
+  assert.equal((await sharp(original.body).metadata()).width, 1200);
+  assert.ok(preview.body.length < original.body.length);
+  assert.equal((await admin.agent.get('/api/families/family-a/media').expect(200)).body.media.some(item => 'thumbnailKey' in item), false);
+  const foreign = await login('viewer-b');
+  const readsBeforeDenial = reads;
+  await foreign.agent.get(`/api/families/family-a/media/${mediaId}/content?size=thumb`).expect(404);
+  assert.equal(reads, readsBeforeDenial);
+  // A pre-existing media record remains readable without a stored variant.
+  await db.collection('media').updateOne({ id: mediaId }, { $unset: { thumbnailKey: '' } });
+  const legacy = await admin.agent.get(`/api/families/family-a/media/${mediaId}/content?size=thumb`).expect(200);
+  assert.equal((await sharp(legacy.body).metadata()).width, 640);
+  await db.collection('media').updateOne({ id: mediaId }, { $set: { thumbnailKey: stored.thumbnailKey } });
   assert.equal((await db.collection('persons').findOne({ id: 'a-child' })).photoId, result.body.media.id);
+  await send(admin, 'delete', `/api/families/family-a/media/${mediaId}`).expect(200);
+  assert.equal(blobs.size, 0);
 });
 
 test('membership revocation takes effect on an already authenticated session', async () => {

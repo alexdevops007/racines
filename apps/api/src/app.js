@@ -42,6 +42,11 @@ const fail = (status, code, message) =>
 const notFound = () =>
   fail(404, "NOT_FOUND", "Cet élément est introuvable ou inaccessible.");
 const now = () => new Date().toISOString();
+const previewImage = (buffer) =>
+  sharp(buffer)
+    .resize(640, 640, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .toBuffer();
 const slugify = (value) =>
   value
     .normalize("NFD")
@@ -187,15 +192,14 @@ export function createApp({
       isPublic: true,
     });
     if (!family) throw notFound();
-    const persons = await db
-      .collection("persons")
-      .find({ familyId: family.id, isPublic: true })
-      .toArray();
-    const visibleIds = new Set(persons.map((person) => person.id));
-    const [unions, parentLinks] = await Promise.all([
+    const [persons, unions, parentLinks] = await Promise.all([
+      db.collection("persons")
+        .find({ familyId: family.id, isPublic: true })
+        .toArray(),
       db.collection("unions").find({ familyId: family.id }).toArray(),
       db.collection("parentLinks").find({ familyId: family.id }).toArray(),
     ]);
+    const visibleIds = new Set(persons.map((person) => person.id));
     const rootPersonId = visibleIds.has(family.rootPersonId)
       ? family.rootPersonId
       : persons[0]?.id || "";
@@ -363,46 +367,43 @@ export function createApp({
       );
     next();
   };
-  app.get("/api/platform/families", platformAdminOnly, async (req, res) => {
+  async function platformDirectory() {
     const families = await db
       .collection("families")
-      .find({})
+      .find({}, {
+        projection: { id: 1, name: 1, publicSlug: 1, isPublic: 1, createdAt: 1, updatedAt: 1 },
+      })
       .sort({ createdAt: 1 })
       .toArray();
-    res.json({
-      families: await Promise.all(
-        families.map(async (family) => {
-          const memberships = await db
-            .collection("memberships")
-            .find({ familyId: family.id })
-            .toArray();
-          const users = await db
-            .collection("users")
-            .find({ id: { $in: memberships.map((item) => item.userId) } })
-            .toArray();
-          const platformUserIds = new Set(
-            users
-              .filter((user) => user.isPlatformAdmin)
-              .map((user) => user.id),
-          );
-          const familyMemberships = memberships.filter(
-            (item) => !platformUserIds.has(item.userId),
-          );
-          return {
-            id: family.id,
-            name: family.name,
-            publicSlug: family.publicSlug || "",
-            isPublic: family.isPublic === true,
-            createdAt: family.createdAt,
-            updatedAt: family.updatedAt,
-            memberCount: familyMemberships.length,
-            adminCount: familyMemberships.filter(
-              (item) => item.role === "admin",
-            ).length,
-          };
-        }),
-      ),
-    });
+    if (!families.length) return [];
+    const memberships = await db.collection("memberships")
+      .find({ familyId: { $in: families.map((family) => family.id) } })
+      .toArray();
+    const userIds = [...new Set(memberships.map((item) => item.userId))];
+    const platformUsers = await db.collection("users")
+      .find({ id: { $in: userIds }, isPlatformAdmin: true }, { projection: { id: 1 } })
+      .toArray();
+    const platformUserIds = new Set(platformUsers.map((user) => user.id));
+    const counts = new Map();
+    for (const item of memberships) {
+      if (platformUserIds.has(item.userId)) continue;
+      const count = counts.get(item.familyId) || { memberCount: 0, adminCount: 0 };
+      count.memberCount++;
+      if (item.role === "admin") count.adminCount++;
+      counts.set(item.familyId, count);
+    }
+    return families.map((family) => ({
+      id: family.id,
+      name: family.name,
+      publicSlug: family.publicSlug || "",
+      isPublic: family.isPublic === true,
+      createdAt: family.createdAt,
+      updatedAt: family.updatedAt,
+      ...(counts.get(family.id) || { memberCount: 0, adminCount: 0 }),
+    }));
+  }
+  app.get("/api/platform/families", platformAdminOnly, async (req, res) => {
+    res.json({ families: await platformDirectory() });
   });
   app.post("/api/platform/families", platformAdminOnly, async (req, res) => {
     const input = platformFamilySchema.parse(req.body);
@@ -471,29 +472,37 @@ export function createApp({
       });
     },
   );
+  async function authorizedFamily(user, familyId = user.familyId) {
+    if (
+      !familyId || !/^[A-Za-z0-9_-]{1,100}$/.test(familyId) ||
+      user.isPlatformAdmin || user.familyId !== familyId
+    ) return null;
+    const [membership, record] = await Promise.all([
+      db.collection("memberships").findOne({ familyId, userId: user.id }),
+      db.collection("families").findOne({ id: familyId }),
+    ]);
+    return membership && record ? { record, role: membership.role } : null;
+  }
   app.get("/api/families", async (req, res) => {
-    if (req.user.isPlatformAdmin) return res.json({ families: [] });
-    const memberships = await db
-      .collection("memberships")
-      .find({ userId: req.user.id })
-      .toArray();
-    const filter = {
-      id: {
-        $in: memberships
-          .filter((item) => item.familyId === req.user.familyId)
-          .map((item) => item.familyId),
-      },
-    };
-    const families = await db
-      .collection("families")
-      .find(filter)
-      .sort({ createdAt: 1 })
-      .toArray();
+    const access = await authorizedFamily(req.user);
     res.json({
-      families: families.map((family) => ({
-        ...clean(family),
-        role: memberships.find((item) => item.familyId === family.id).role,
-      })),
+      families: access ? [{ ...clean(access.record), role: access.role }] : [],
+    });
+  });
+
+  app.get("/api/workspace", async (req, res) => {
+    const session = { user: publicUser(req.user), csrfToken: req.session.csrfToken };
+    if (req.user.isPlatformAdmin) {
+      return res.json({
+        ...session, families: [], platformFamilies: await platformDirectory(), tree: null,
+      });
+    }
+    const access = await authorizedFamily(req.user);
+    res.json({
+      ...session,
+      families: access ? [{ ...clean(access.record), role: access.role }] : [],
+      platformFamilies: [],
+      tree: access ? await graph(access.record.id) : null,
     });
   });
 
@@ -502,16 +511,10 @@ export function createApp({
   family.use(async (req, res, next) => {
     const familyId = req.params.fid;
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(familyId)) throw notFound();
-    if (req.user.isPlatformAdmin || req.user.familyId !== familyId)
-      throw notFound();
-    const membership = await db
-      .collection("memberships")
-      .findOne({ familyId, userId: req.user.id });
-    if (!membership) throw notFound();
-    const record = await db.collection("families").findOne({ id: familyId });
-    if (!record) throw notFound();
-    req.family = record;
-    req.familyRole = membership.role;
+    const access = await authorizedFamily(req.user, familyId);
+    if (!access) throw notFound();
+    req.family = access.record;
+    req.familyRole = access.role;
     next();
   });
   const canEdit = (req, res, next) => {
@@ -829,7 +832,7 @@ export function createApp({
       throw fail(422, "IMAGE_REQUIRED", "Choisissez une photo à importer.");
     const input = mediaSchema.parse(req.body);
     if (input.personId) await record("persons", req, input.personId);
-    let buffer;
+    let buffer, thumbnail;
     try {
       const pipeline = sharp(req.file.buffer, {
         limitInputPixels: 40000000,
@@ -844,6 +847,7 @@ export function createApp({
         .resize(1800, 1800, { fit: "inside", withoutEnlargement: true })
         .webp({ quality: 85 })
         .toBuffer();
+      thumbnail = await previewImage(buffer);
     } catch {
       throw fail(
         422,
@@ -862,11 +866,13 @@ export function createApp({
       createdAt: now(),
     };
     const objectKey = `families/${req.params.fid}/${media.id}.webp`;
+    const thumbnailKey = `families/${req.params.fid}/${randomUUID()}.webp`;
     await storage.put(objectKey, buffer);
     try {
-      await db.collection("media").insertOne({ ...media, objectKey });
+      await storage.put(thumbnailKey, thumbnail);
+      await db.collection("media").insertOne({ ...media, objectKey, thumbnailKey });
     } catch (error) {
-      await storage.delete(objectKey).catch(() => {});
+      await Promise.allSettled([storage.delete(objectKey), storage.delete(thumbnailKey)]);
       throw error;
     }
     if (input.personId)
@@ -881,7 +887,21 @@ export function createApp({
   });
   family.get("/media/:id/content", async (req, res) => {
     const media = await record("media", req);
-    const content = await storage.get(media.objectKey);
+    let content;
+    if (req.query.size === "thumb") {
+      // Older uploads have no stored thumbnail. Resize their original on demand.
+      if (media.thumbnailKey) {
+        try {
+          content = await storage.get(media.thumbnailKey);
+        } catch {
+          content = await previewImage(await storage.get(media.objectKey));
+        }
+      } else {
+        content = await previewImage(await storage.get(media.objectKey));
+      }
+    } else {
+      content = await storage.get(media.objectKey);
+    }
     res.set({
       "Content-Type": "image/webp",
       "Content-Length": content.length.toString(),
@@ -893,6 +913,7 @@ export function createApp({
   });
   family.delete("/media/:id", canEdit, async (req, res) => {
     const media = await record("media", req);
+    if (media.thumbnailKey) await storage.delete(media.thumbnailKey);
     await storage.delete(media.objectKey);
     await db
       .collection("persons")

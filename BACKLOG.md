@@ -18,12 +18,15 @@
 - Interface français/anglais/lingala avec français par défaut, routes `/fr`, `/en`, `/ln`, préférence navigateur persistante et données familiales inchangées au changement de langue.
 - Mode grand écran accessible pour l’arbre privé et public, avec plein écran natif si disponible, vue de secours et sortie par `Échap`.
 - Impression de l’arbre privé ou public en PDF vectoriel A4 paysage, pagination automatique, repères de feuilles et cartes jamais coupées.
+- Démarrage authentifié d'une seule requête, chargement par rubrique, placement partagé de l'arbre, miniatures privées et cache des ressources statiques versionnées. Benchmark local et contrôles d'isolation réussis.
 
 ## G01 — Histoire familiale réelle
 Remplacer les exemples avec les noms et renseignements fournis par chaque famille. Choisir la racine de chaque arbre, valider les filiations connues et laisser les inconnues vides. Prévoir un référent de confiance par famille. Ce travail demande des renseignements réels, pas un modèle d'IA qui invente des liens.
 
 ## G02 — Exploitation durable
 Automatiser les sauvegardes chiffrées, tester une restauration Atlas + médias, ajouter supervision des erreurs, réinitialisation de mot de passe par lien à durée limitée, authentification à deux facteurs, révocation de toutes les sessions d'un compte. Ajouter une file d'emails si les invitations doivent être envoyées automatiquement (pas de Redis obligatoire).
+
+Mesurer les performances sur les déploiements réels Render/Vercel et Atlas, notamment la latence entre services et le démarrage après mise en veille.
 
 ## G03 — Archives et impression
 Import/export GEDCOM 7, export SVG grand format destiné à l’imprimeur, liens de sources documentaires, dates approximatives ou inconnues, changement de nom, lieux historiques et notes de fiabilité. L'export JSON du starter n'est pas un export GEDCOM.

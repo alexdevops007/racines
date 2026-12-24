@@ -18,20 +18,27 @@ export function useFamilyApp() {
   const families = ref<RecordData[]>([]);
   const platformFamilies = ref<RecordData[]>([]);
   const familyId = ref("");
-  const persons = ref<Person[]>([]);
-  const unions = ref<Union[]>([]);
-  const parentLinks = ref<ParentLink[]>([]);
-  const stories = ref<RecordData[]>([]);
-  const media = ref<RecordData[]>([]);
-  const members = ref<RecordData[]>([]);
-  const events = ref<RecordData[]>([]);
+  // These collections are replaced as complete API snapshots after reads/writes.
+  const persons = shallowRef<Person[]>([]);
+  const unions = shallowRef<Union[]>([]);
+  const parentLinks = shallowRef<ParentLink[]>([]);
+  const stories = shallowRef<RecordData[]>([]);
+  const media = shallowRef<RecordData[]>([]);
+  const members = shallowRef<RecordData[]>([]);
+  const events = shallowRef<RecordData[]>([]);
   const loading = ref(true);
+  const treeReady = ref(false);
+  const section = ref("tree");
+  const sectionLoading = ref(false);
+  const sectionError = ref("");
   const error = ref("");
   const toast = ref("");
   const sessionReady = ref(false);
-  let demoData: any = createDemoData();
+  let demoData: any = demo ? createDemoData() : null;
   let toastTimer: ReturnType<typeof setTimeout>;
   let loadCounter = 0;
+  let sectionCounter = 0;
+  let sessionVersion = 0;
   const family = computed(() =>
     families.value.find((f) => f.id === familyId.value),
   );
@@ -70,6 +77,7 @@ export function useFamilyApp() {
       throw new Error(t("Votre accès ne permet pas cette modification."));
   }
   async function request(path: string, method = "GET", body?: any) {
+    const version = sessionVersion;
     try {
       return await $fetch<any>(`${apiBase}${path}`, {
         method: method as any,
@@ -81,23 +89,26 @@ export function useFamilyApp() {
             : {},
       });
     } catch (e: any) {
-      if (e?.response?.status === 401 && !path.includes("/auth/login")) {
-        loadCounter++;
-        user.value = null;
-        families.value = [];
-        platformFamilies.value = [];
-        clearFamilyData();
-      }
-      throw new Error(
+      if (
+        e?.response?.status === 401 &&
+        path !== "/auth/login" && path !== "/auth/accept-invitation" &&
+        version === sessionVersion
+      )
+        clearSession();
+      throw Object.assign(new Error(
         (e?.data?.error?.message && t(e.data.error.message)) ||
           e?.data?.message ||
           (e?.response?.status === 401
             ? t("Connectez-vous pour accéder à votre famille.")
             : t("La connexion est momentanément indisponible. Réessayez.")),
-      );
+      ), { status: e?.response?.status });
     }
   }
   function clearFamilyData() {
+    sectionCounter++;
+    treeReady.value = false;
+    sectionLoading.value = false;
+    sectionError.value = "";
     persons.value = [];
     unions.value = [];
     parentLinks.value = [];
@@ -106,10 +117,60 @@ export function useFamilyApp() {
     members.value = [];
     events.value = [];
   }
+  function clearSession() {
+    sessionVersion++;
+    loadCounter++;
+    user.value = null;
+    csrfToken.value = "";
+    families.value = [];
+    platformFamilies.value = [];
+    familyId.value = "";
+    section.value = "tree";
+    loading.value = false;
+    error.value = "";
+    clearFamilyData();
+  }
+  function setTree(tree: { persons: Person[]; unions: Union[]; parentLinks: ParentLink[] } | null) {
+    persons.value = tree?.persons || [];
+    unions.value = tree?.unions || [];
+    parentLinks.value = tree?.parentLinks || [];
+    treeReady.value = Boolean(tree);
+  }
+  async function loadWorkspace() {
+    const version = sessionVersion;
+    const requestId = ++loadCounter;
+    loading.value = true;
+    error.value = "";
+    try {
+      const response = await request("/workspace");
+      if (version !== sessionVersion || requestId !== loadCounter) return;
+      const nextId = response.families[0]?.id || "";
+      if (
+        user.value?.id !== response.user.id ||
+        familyId.value !== nextId ||
+        family.value?.role !== response.families[0]?.role
+      ) clearFamilyData();
+      user.value = response.user;
+      csrfToken.value = response.csrfToken;
+      families.value = response.families;
+      platformFamilies.value = response.platformFamilies;
+      familyId.value = nextId;
+      if (section.value === "admin" && !canAdmin.value) section.value = "tree";
+      setTree(response.tree);
+      await loadSection();
+    } catch (e: any) {
+      if (version === sessionVersion && requestId === loadCounter) {
+        clearFamilyData();
+        error.value = e.message;
+      }
+      throw e;
+    } finally {
+      if (version === sessionVersion && requestId === loadCounter) loading.value = false;
+    }
+  }
   async function loadFamilies() {
-    const expectedUserId = user.value?.id;
-    if (demo) {
-      families.value = demoData.families
+    if (!demo) return loadWorkspace();
+    families.value = demoData.families
         .filter(
           (f: any) =>
             user.value?.isPlatformAdmin ||
@@ -126,11 +187,6 @@ export function useFamilyApp() {
                 (m: any) => m.userId === user.value?.id && m.familyId === f.id,
               )?.role || "viewer",
         }));
-    } else {
-      const response = await request("/families");
-      if (!expectedUserId || user.value?.id !== expectedUserId) return;
-      families.value = response.families;
-    }
     if (!families.value.some((f) => f.id === familyId.value))
       familyId.value = families.value[0]?.id || "";
     if (familyId.value) await loadFamily();
@@ -157,12 +213,14 @@ export function useFamilyApp() {
         ).length,
       }));
     } else {
-      platformFamilies.value = (await request("/platform/families")).families;
+      const version = sessionVersion;
+      const response = await request("/platform/families");
+      if (version === sessionVersion && user.value?.isPlatformAdmin)
+        platformFamilies.value = response.families;
     }
   }
   async function loadFamily() {
     const requestId = ++loadCounter;
-    clearFamilyData();
     error.value = "";
     loading.value = true;
     if (!familyId.value) {
@@ -177,6 +235,7 @@ export function useFamilyApp() {
         persons.value = match(demoData.persons);
         unions.value = match(demoData.unions);
         parentLinks.value = match(demoData.parentLinks);
+        treeReady.value = true;
         stories.value = match(demoData.stories);
         media.value = match(demoData.media);
         if (canAdmin.value) {
@@ -192,32 +251,76 @@ export function useFamilyApp() {
         }
       } else {
         const base = `/families/${encodeURIComponent(activeId)}`;
-        const values = await Promise.all([
-          request(`${base}/tree`),
-          request(`${base}/stories`),
-          request(`${base}/media`),
-          canAdmin.value
-            ? request(`${base}/members`)
-            : Promise.resolve({ members: [] }),
-          canAdmin.value
-            ? request(`${base}/audit`)
-            : Promise.resolve({ events: [] }),
-        ]);
+        const tree = await request(`${base}/tree`);
         if (requestId !== loadCounter || activeId !== familyId.value) return;
-        persons.value = values[0].persons;
-        unions.value = values[0].unions;
-        parentLinks.value = values[0].parentLinks;
-        stories.value = values[1].stories;
-        media.value = values[2].media;
-        members.value = values[3].members;
-        events.value = values[4].events;
+        setTree(tree);
+        await loadSection();
       }
     } catch (e: any) {
-      if (requestId === loadCounter) error.value = e.message;
+      if (requestId === loadCounter) {
+        clearFamilyData();
+        error.value = e.message;
+      }
     } finally {
       if (requestId === loadCounter) loading.value = false;
     }
   }
+  // Fetch only the data that the current page uses. Responses from a previous
+  // page, family or session must never update the active view.
+  async function loadSection() {
+    const requestId = ++sectionCounter;
+    const activeId = familyId.value;
+    const activeSection = section.value;
+    sectionError.value = "";
+    sectionLoading.value = false;
+    if (
+      demo || !activeId || !treeReady.value ||
+      !["history", "gallery", "admin"].includes(activeSection)
+    ) return;
+    if (activeSection === "admin" && !canAdmin.value) return;
+    const base = `/families/${encodeURIComponent(activeId)}`;
+    const current = () =>
+      requestId === sectionCounter &&
+      activeId === familyId.value &&
+      activeSection === section.value;
+    sectionLoading.value = true;
+    try {
+      if (activeSection === "history") {
+        const response = await request(`${base}/stories`);
+        if (current()) stories.value = response.stories;
+      } else if (activeSection === "gallery") {
+        const response = await request(`${base}/media`);
+        if (current()) media.value = response.media;
+      } else {
+        const [accounts, audit] = await Promise.all([
+          request(`${base}/members`),
+          request(`${base}/audit`),
+        ]);
+        if (current()) {
+          members.value = accounts.members;
+          events.value = audit.events;
+        }
+      }
+    } catch (e: any) {
+      if (current()) {
+        if (e.status === 403 || e.status === 404) {
+          clearFamilyData();
+          error.value = e.message;
+          return;
+        }
+        sectionError.value = e.message;
+        if (activeSection === "history") stories.value = [];
+        else if (activeSection === "gallery") media.value = [];
+        else {
+          members.value = [];
+          events.value = [];
+        }
+      }
+    } finally {
+      if (current()) sectionLoading.value = false;
+    }
+  }
+  watch(section, () => { void loadSection(); }, { flush: "sync" });
   async function init() {
     loading.value = true;
     try {
@@ -233,12 +336,12 @@ export function useFamilyApp() {
           demoData.users[0];
       } else {
         try {
-          const session = await request("/auth/session");
-          user.value = session.user;
-          csrfToken.value = session.csrfToken;
-        } catch {
-          user.value = null;
+          await loadWorkspace();
+        } catch (e: any) {
+          // An anonymous visit normally receives 401; show the sign-in page.
+          if (e.status !== 401) error.value = e.message;
         }
+        return;
       }
       if (user.value?.isPlatformAdmin) await loadPlatformFamilies();
       else if (user.value) await loadFamilies();
@@ -248,45 +351,37 @@ export function useFamilyApp() {
     }
   }
   async function login(email: string, password: string) {
-    const result = await request("/auth/login", "POST", { email, password });
-    user.value = result.user;
-    csrfToken.value = result.csrfToken;
-    if (result.user?.isPlatformAdmin) await loadPlatformFamilies();
-    else await loadFamilies();
+    await request("/auth/login", "POST", { email, password });
+    sessionVersion++;
+    await loadWorkspace();
   }
   async function acceptInvitation(
     token: string,
     name: string,
     password: string,
   ) {
-    const result = await request("/auth/accept-invitation", "POST", {
+    await request("/auth/accept-invitation", "POST", {
       token,
       name,
       password,
     });
-    user.value = result.user;
-    csrfToken.value = result.csrfToken;
-    if (result.user?.isPlatformAdmin) await loadPlatformFamilies();
-    else await loadFamilies();
+    sessionVersion++;
+    await loadWorkspace();
   }
   async function logout() {
-    loadCounter++;
     if (!demo) await request("/auth/logout", "POST", {});
-    user.value = null;
-    csrfToken.value = "";
-    families.value = [];
-    platformFamilies.value = [];
-    familyId.value = "";
-    clearFamilyData();
+    clearSession();
   }
   async function switchFamily(id: string) {
     if (!families.value.some((f) => f.id === id)) return;
+    clearFamilyData();
     familyId.value = id;
     await loadFamily();
   }
   async function switchDemoRole(id: string) {
     if (!demo) return;
     loadCounter++;
+    sessionVersion++;
     user.value =
       demoData.users.find((u: any) => u.id === id) || demoData.users[0];
     clearFamilyData();
@@ -505,7 +600,8 @@ export function useFamilyApp() {
         id ? "PATCH" : "POST",
         values,
       );
-    await loadFamily();
+    if (demo) await loadFamily();
+    else if (section.value === "history") await loadSection();
     notify(t("Votre récit a été enregistré."));
   }
   async function deleteStory(id: string) {
@@ -520,16 +616,17 @@ export function useFamilyApp() {
         `${familyPath()}/stories/${encodeURIComponent(id)}`,
         "DELETE",
       );
-    await loadFamily();
+    if (demo) await loadFamily();
+    else if (section.value === "history") await loadSection();
     notify(t("Le récit a été supprimé."));
   }
   function photoUrl(person: RecordData) {
-    if (person.photoId) return mediaUrl(person.photoId);
+    if (person.photoId) return mediaUrl(person.photoId, "thumb");
     return person.demoPortrait || "";
   }
-  function mediaUrl(id: string) {
+  function mediaUrl(id: string, size?: "thumb") {
     if (demo) return media.value.find((m) => m.id === id)?.dataUrl || "";
-    return `${apiBase}${familyPath()}/media/${encodeURIComponent(id)}/content`;
+    return `${apiBase}${familyPath()}/media/${encodeURIComponent(id)}/content${size === "thumb" ? "?size=thumb" : ""}`;
   }
   async function uploadMedia(
     file: File,
@@ -687,10 +784,12 @@ export function useFamilyApp() {
         },
       };
     }
-    return await request(`${familyPath()}/invitations`, "POST", {
+    const result = await request(`${familyPath()}/invitations`, "POST", {
       email,
       role: inviteRole,
     });
+    if (section.value === "admin") await loadSection();
+    return result;
   }
   async function updateMember(id: string, newRole: string) {
     checkEdit(true);
@@ -787,6 +886,10 @@ export function useFamilyApp() {
     members,
     events,
     loading,
+    treeReady,
+    section,
+    sectionLoading,
+    sectionError,
     error,
     toast,
     sessionReady,
@@ -820,6 +923,8 @@ export function useFamilyApp() {
     exportFamily,
     notify,
     loadFamily,
+    loadFamilies,
+    loadSection,
     loadPlatformFamilies,
   };
 }

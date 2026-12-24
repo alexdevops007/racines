@@ -15,7 +15,7 @@ const sheetIndex = computed(() =>
     : -1,
 );
 const sheetStyle = computed(() => ({
-  backgroundImage: "url('/images/portraits-sheet.png')",
+  backgroundImage: "url('/images/portraits-sheet.webp')",
   backgroundSize: "400% 200%",
   backgroundPosition: `${((sheetIndex.value % 4) * 100) / 3}% ${Math.floor(sheetIndex.value / 4) * 100}%`,
 }));
@@ -41,6 +41,7 @@ const sheetStyle = computed(() => ({
       :src="src"
       alt=""
       loading="lazy"
+      decoding="async"
       @error="broken = true"
     />
     <span v-else>{{ getInitials(person) }}</span>

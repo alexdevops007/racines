@@ -53,12 +53,15 @@ export async function ensureIndexes(db) {
       .collection("parentLinks")
       .createIndex({ familyId: 1, parentId: 1, childId: 1 }, { unique: true }),
     db.collection("audit").createIndex({ familyId: 1, createdAt: -1 }),
+    db.collection("persons").createIndex({ familyId: 1, isPublic: 1 }),
+    db.collection("stories").createIndex({ familyId: 1, date: 1 }),
+    db.collection("media").createIndex({ familyId: 1, createdAt: -1 }),
   ]);
 }
 
 export function clean(document) {
   if (!document) return document;
-  const { _id, passwordHash, tokenHash, objectKey, ...safe } = document;
+  const { _id, passwordHash, tokenHash, objectKey, thumbnailKey, ...safe } = document;
   return safe;
 }
 

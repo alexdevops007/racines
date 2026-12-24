@@ -1,6 +1,6 @@
 # RACINES — Notre maison de famille
 
-**Starter v0.1.0 · 23 décembre 2026 · Interface FR/EN/LN, français par défaut**
+**Starter v0.1.0 · 24 décembre 2026 · Interface FR/EN/LN, français par défaut**
 
 Une plateforme pour créer des espaces familiaux autonomes, conserver leur histoire et explorer les liens entre générations. L’**administrateur central** crée les familles et délègue chacune à son premier administrateur familial ; il n’accède pas automatiquement aux arbres privés. Chaque famille possède son propre arbre, ses membres, ses récits, ses photos et ses autorisations.
 
@@ -111,6 +111,12 @@ npm run dev:full
 
 Ouvrir **http://localhost:3000**. Nuxt relaie `/api` vers Express sur le port 4000. Pour reprendre ensuite le lancement Docker complet, remettre `APP_ORIGIN=http://localhost:8080` dans `.env` et recréer l'API avec `docker compose up -d`.
 
+### Rapidité de chargement
+
+L'ouverture d'une session existante charge l'espace autorisé et son arbre en une requête. Les récits, la galerie et les accès administratifs sont demandés à l'ouverture de leur rubrique. Les modules de l'arbre, de recherche et d'administration sont chargés à la demande. En préproduction et production, les ressources Nuxt versionnées sont configurées pour être réutilisées par le navigateur. Les réponses API et les images familiales restent protégées par `Cache-Control: no-store`.
+
+Pour déployer cette version sur Render et Vercel, mettre à jour l'API Render avant le frontend Vercel afin que `/api/workspace` soit disponible au premier chargement de la nouvelle interface.
+
 ## Langues et URLs
 
 L’interface propose le français (`/fr`), l’anglais (`/en`) et le lingala (`/ln`). Le français est utilisé lors de la première visite ; la racine `/` redirige ensuite vers la langue conservée. Le sélecteur de langue est disponible sur la connexion, l’administration centrale, l’espace familial et l’arbre public. Il conserve la préférence pendant un an dans le stockage local et dans le cookie `racines_locale`.
@@ -167,7 +173,7 @@ Le bouton **Se déconnecter** reste visible dans l’en-tête de l’administrat
 
 Par défaut, `STORAGE_DRIVER=local` garde les images dans un répertoire privé derrière l'API. Il n'existe pas de route publique de fichiers. Le mode R2 emploie la même API avec `STORAGE_DRIVER=r2` et les quatre valeurs R2 du modèle d'environnement. Le navigateur ne reçoit jamais les clés du bucket.
 
-Les images de 8 Mo maximum sont décodées, orientées, converties en WebP et redimensionnées jusqu'à 1800 pixels. Les métadonnées EXIF ne sont pas conservées. Les objets sont rangés sous `families/<familyId>/...` et lus après authentification et contrôle de famille. Le bucket doit rester privé, sans URL publique `r2.dev` et sans domaine public. La page publique de l’arbre ne sert aucune image R2.
+Les images de 8 Mo maximum sont décodées, orientées, converties en WebP et redimensionnées jusqu'à 1800 pixels. Une miniature WebP de 640 pixels maximum est générée pour les cartes et la galerie. Les anciens médias restent compatibles grâce à un redimensionnement à la demande. La visionneuse conserve le fichier normalisé haute résolution. Les métadonnées EXIF ne sont pas conservées. Les objets sont rangés sous `families/<familyId>/...` et lus après authentification et contrôle de famille. Le bucket doit rester privé, sans URL publique `r2.dev` et sans domaine public. La page publique de l’arbre ne sert aucune image R2.
 
 ## Préproduction Atlas + R2
 

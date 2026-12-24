@@ -7,11 +7,13 @@ import {
   UserRound,
 } from "lucide-vue-next";
 import { layoutTree, lifeDates, personName } from "@racines/domain";
+import type { TreeLayout } from "@racines/domain";
 
 const props = withDefaults(
   defineProps<{
     modelValue: string;
     persons: any[];
+    fullGraph?: TreeLayout;
     unions: any[];
     parentLinks: any[];
     rootPersonId?: string;
@@ -42,7 +44,7 @@ const query = computed({
   set: (value: string) => emit("update:modelValue", value),
 });
 const graph = computed(() =>
-  layoutTree({
+  props.fullGraph || layoutTree({
     persons: props.persons,
     unions: props.unions,
     parentLinks: props.parentLinks,
@@ -75,10 +77,11 @@ const active = computed(
   () => Boolean(query.value.trim()) || activeFilterCount.value > 0,
 );
 const filtered = computed(() => {
+  if (!active.value) return props.persons;
   const needle = normalize(query.value.trim());
   return [...props.persons]
     .filter((person) => {
-      const searchable = normalize(
+      const searchable = needle ? normalize(
         [
           personName(person),
           person.birthDate,
@@ -87,7 +90,7 @@ const filtered = computed(() => {
           person.location,
           person.occupation,
         ].join(" "),
-      );
+      ) : "";
       if (needle && !searchable.includes(needle)) return false;
       if (gender.value !== "all" && person.gender !== gender.value)
         return false;

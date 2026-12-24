@@ -16,6 +16,8 @@ flowchart TD
 
 Le frontend est une SPA : il n'incorpore aucune donnée familiale réelle dans le HTML compilé. Les photographies de démonstration et les jeux fictifs sont des ressources illustratives connues, sans lien avec les fiches réelles de production. Les routes de l’interface portent un préfixe de langue, sans fragment `#` : `/fr`, `/en` et `/ln`, y compris pour les pages publiques et les invitations. Le fallback SPA de Caddy et de Vercel rend chaque URL directement ouvrable.
 
+Le démarrage authentifié utilise `/api/workspace`. Une seule requête vérifie la session, retrouve l'appartenance actuelle, puis renvoie la famille et le graphe ou le catalogue central. Les récits, médias, comptes et journal sont demandés par rubrique. Les ressources Nuxt portant une empreinte de contenu bénéficient d'un cache navigateur de longue durée dans les configurations Vercel et Caddy. Les données JSON et les fichiers privés continuent d'être servis avec `no-store`.
+
 Le français est la langue initiale et la langue de repli. Une visite sans préfixe reprend la préférence du navigateur conservée pendant un an dans `localStorage` et dans le cookie non sensible `racines_locale`, ou choisit le français si aucune préférence n’existe. L’URL reste prioritaire lorsqu’un préfixe explicite est fourni. Le sélecteur met à jour l’URL, la préférence et l’attribut `lang` du document ; les dates utilisent la locale correspondante.
 
 Cette préférence ne fait pas partie du périmètre d’autorisation et ne modifie aucune donnée métier. Les routes API restent sans locale, les documents MongoDB ne sont pas dupliqués et le changement de langue conserve la même session, le même `familyId` et les mêmes fiches. Les contenus rédigés par les familles restent dans leur langue de saisie ; l’application traduit uniquement son interface et ses libellés.
@@ -60,6 +62,7 @@ L'isolation est **applicative**, avec une base et des collections communes. Les 
 - Invitations hachées, expirant après 72 heures et consommées une fois. Le détenteur d'une invitation vers un compte existant doit aussi connaître le mot de passe de ce compte.
 - Relecture de l'appartenance et du rôle à chaque requête familiale ; pas de rôle durable seulement dans le navigateur.
 - Normalisation des images avec sharp, limitation de taille/pixels, suppression des métadonnées et lecture via une route authentifiée sans cache partagé.
+- Miniature WebP privée, de 640 px maximum, stockée à l'import et lue après les mêmes contrôles que l'image complète. Les anciens enregistrements peuvent produire la miniature à la demande. Les deux clés restent internes et les deux objets sont supprimés avec le média.
 - Audit familial des opérations, limité aux 100 événements les plus récents dans l'écran.
 - Publication désactivée par défaut. L’administrateur familial active une adresse publique et choisit chaque fiche visible. L’API publique ne renvoie que le nom, le genre et les dates des personnes choisies, ainsi que les liens entre elles ; lieux, biographies, récits et médias restent privés.
 

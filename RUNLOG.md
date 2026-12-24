@@ -1,7 +1,7 @@
 # Journal de livraison — RACINES
 
 **Version : 0.1.0**  
-**Date : 23 décembre 2026**
+**Date : 24 décembre 2026**
 
 Ce journal consigne les travaux et résultats confirmés pour la préparation du starter. Il distingue les vérifications terminées des intégrations qui restent à exécuter.
 
@@ -32,6 +32,8 @@ Ce journal consigne les travaux et résultats confirmés pour la préparation du
 | Interface multilingue | Traductions FR/EN/LN, français par défaut, préfixes d’URL privés/publics/invitations, formats de date localisés et préférence persistante | Chrome headless : `/` → `/fr`, sélection EN → `/en`, rechargement → `/en`, sélection LN → `/ln`, puis ouverture directe d’une page publique LN traduite ; à 390 × 844 px, passage FR → EN au clavier, focus conservé et aucune largeur excédentaire ; données métier laissées dans leur stockage unique |
 | Grand écran de l’arbre | Contrôle FR/EN/LN dans le pied de l’arbre, API plein écran avec repli couvrant la fenêtre, zoom/déplacement conservés, libellé et `aria-pressed` réactifs, sortie par le bouton ou `Échap` | Chrome headless : activation avec `Entrée`, panneau de **1440 × 900 px**, repli mobile de **390 × 844 px** avec zone d’arbre de 707 px de haut, puis fermeture par `Échap` ; l’API native a été refusée par l’environnement headless et le repli prévu a donc été exercé |
 | Impression PDF de l’arbre | Aperçu premium distinct, cartes et connecteurs vectoriels, feuilles A4 paysage numérotées, chevauchement empêchant la coupe des cartes, commandes imprimer/fermer et traductions FR/EN/LN | Chrome headless : arbre Kambala réparti sur **2 feuilles**, 20 occurrences de cartes pour 14 membres uniques à cause du recouvrement, **0 carte tronquée**, 0 image matricielle ; PDF réel de **314 873 octets**, en-tête `%PDF` et exactement 2 pages ; bouton focalisé puis activé avec `Entrée` à 390 × 844 px |
+| Optimisation du chargement | Endpoint de démarrage autorisé, chargement différé par rubrique, lecture parallèle MongoDB, requêtes groupées du catalogue central, calcul partagé du graphe, modules différés, miniatures WebP privées et cache des ressources Nuxt versionnées | Chromium sur le build réel et une API Express avec base en mémoire et 120 ms simulés par appel : 7 → 1 requêtes et médiane 418 → 176 ms sur trois chargements de 14 cartes. Navigation clavier à 390 × 844 px : 1 appel récits, 1 galerie, 2 administration, 0 annuaire ou arbre. Page publique et centrale : 1 appel chacune. Révocation observée avec effacement des données et nouvelle requête de démarrage. Planche fictive 2 547 884 → 206 192 octets. 25/25 tests API, dont contrôle des miniatures, de leur suppression et du refus d'accès étranger. Connexions de production non mesurées. |
+| Serveur local actif | Trois requêtes HTTP en lecture seule, à travers Nuxt sur le port 3000 | `/fr` 200 en 12 ms ; `/api/health` 200 en 104 ms ; `/api/workspace` anonyme 401 en 6 ms. Aucun compte réel utilisé. |
 | Dernière compilation de démonstration | Génération de l’aperçu statique avec la retouche du repère fondateur | Réussie |
 | Affichage mobile final | Observation dans une iframe de 390 × 844 px | Zoom initial de 100 %, carte du fondateur lisible, menu ouvrable et refermable ; aucun débordement horizontal de la page |
 | Contrôle de largeur mobile | Largeur du document et largeur défilable de 375 px dans l’iframe de 390 px | Égalité vérifiée ; les 15 px restants correspondent à la barre de défilement. Ce contrôle ne constitue pas une recette sur appareil physique |

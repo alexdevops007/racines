@@ -306,6 +306,7 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Arbre indisponible": "Tree unavailable",
     "Retour à RACINES": "Back to RACINES",
     "Chargement de l’arbre…": "Loading the tree…",
+    "Chargement…": "Loading…",
     "Cet arbre public est introuvable.": "This public tree could not be found.",
     "PILOTER LA PLATEFORME": "MANAGE THE PLATFORM",
     "Une administration centrale, des familles autonomes.":
@@ -839,6 +840,7 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Arbre indisponible": "Nzete ezali te",
     "Retour à RACINES": "Zonga na RACINES",
     "Chargement de l’arbre…": "Nzete ezali koya…",
+    "Chargement…": "Ezali koya…",
     "Cet arbre public est introuvable.": "Nzete oyo ya bato nyonso emonani te.",
     "PILOTER LA PLATEFORME": "KOKAMBA PLATEFORME",
     "Une administration centrale, des familles autonomes.": "Bokambi ya monene, mabota na bonsomi.",

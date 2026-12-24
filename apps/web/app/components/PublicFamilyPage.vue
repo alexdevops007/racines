@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { ArrowLeft, Leaf, LoaderCircle, LockKeyhole, Sprout } from "lucide-vue-next";
-import { personName } from "@racines/domain";
+import { layoutTree, personName } from "@racines/domain";
 
 const props = defineProps<{ slug: string }>();
 const { localePath, t } = useAppLocale();
 const config = useRuntimeConfig();
 const apiBase = String(config.public.apiBase || "/api").replace(/\/$/, "");
-const data = ref<any>(null);
+const data = shallowRef<any>(null);
 const error = ref("");
 const selectedId = ref("");
 const search = ref("");
 const finderPersonIds = ref<string[] | null>(null);
 const lineagePersonId = ref("");
 const emptyPhoto = () => "";
+const fullGraph = computed(() => layoutTree({
+  persons: data.value?.persons || [],
+  unions: data.value?.unions || [],
+  parentLinks: data.value?.parentLinks || [],
+  rootPersonId: data.value?.family?.rootPersonId,
+}));
 const selectedPerson = computed(() =>
   data.value?.persons?.find((person: any) => person.id === selectedId.value),
 );
@@ -56,7 +62,8 @@ onMounted(async () => {
         <p>{{ data.family.description || t("Découvrez les générations et les liens de cette famille.") }}</p>
         <span class="public-safety"><LockKeyhole :size="14" />{{ t("Seules les fiches choisies par la famille sont visibles.") }}</span>
       </section>
-      <PersonFinder
+      <LazyPersonFinder
+        :full-graph="fullGraph"
         v-model="search"
         class="public-person-finder"
         :persons="data.persons"
@@ -69,7 +76,8 @@ onMounted(async () => {
         @select="selectedId = $event"
         @lineage="showLineage"
       />
-      <FamilyTree
+      <LazyFamilyTree
+        :full-graph="fullGraph"
         :family-name="data.family.name"
         :persons="data.persons"
         :unions="data.unions"

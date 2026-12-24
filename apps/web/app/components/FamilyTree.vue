@@ -5,6 +5,7 @@ import {
   personName,
   lifeDates,
 } from "@racines/domain";
+import type { TreeLayout } from "@racines/domain";
 import { printFamilyTree } from "../utils/printFamilyTree";
 import {
   Minus,
@@ -21,6 +22,7 @@ import {
 } from "lucide-vue-next";
 const props = defineProps<{
   persons: any[];
+  fullGraph?: TreeLayout;
   familyName?: string;
   unions: any[];
   parentLinks: any[];
@@ -92,7 +94,7 @@ const activeRootId = computed(() =>
   lineageActive.value ? props.lineagePersonId : props.rootPersonId,
 );
 const graph = computed(() =>
-  layoutTree({
+  !lineageActive.value && props.fullGraph ? props.fullGraph : layoutTree({
     persons: treePersons.value,
     unions: treeUnions.value,
     parentLinks: treeParentLinks.value,
@@ -110,15 +112,17 @@ const normalize = (value: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+const highlightIds = computed(() => props.highlightPersonIds ? new Set(props.highlightPersonIds) : null);
+const searchNeedle = computed(() => normalize(props.search));
 function matching(id: string) {
   if (
-    props.highlightPersonIds &&
-    !props.highlightPersonIds.includes(id)
+    highlightIds.value &&
+    !highlightIds.value.has(id)
   )
     return false;
   return (
-    !props.search ||
-    normalize(personName(people.value[id])).includes(normalize(props.search))
+    !searchNeedle.value ||
+    normalize(personName(people.value[id])).includes(searchNeedle.value)
   );
 }
 const visibleNodes = computed(() =>

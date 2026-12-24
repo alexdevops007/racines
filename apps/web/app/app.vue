@@ -47,7 +47,7 @@ import {
   personName,
   getInitials,
   lifeDates,
-  getGenerationCount,
+  layoutTree,
   getFamilyMemberStats,
 } from "@racines/domain";
 const i18n = useAppLocale();
@@ -81,6 +81,10 @@ const {
   members,
   events,
   loading,
+  treeReady,
+  section,
+  sectionLoading,
+  sectionError,
   error,
   toast,
   sessionReady,
@@ -100,7 +104,6 @@ if (import.meta.client) {
       publicSlug.value = "invalid";
     }
 }
-const section = ref("tree");
 const search = ref("");
 const finderPersonIds = ref<string[] | null>(null);
 const lineagePersonId = ref("");
@@ -122,9 +125,12 @@ const authForm = ref({ email: "", password: "", name: "" });
 const showAuthPassword = ref(false);
 const authError = ref("");
 const galleryItem = ref<any>(null);
-watch(user, () => {
+watch(() => user.value?.id, () => {
   authForm.value.password = "";
   showAuthPassword.value = false;
+  detailOpen.value = false;
+  modal.value = "";
+  galleryItem.value = null;
 });
 const navItems = computed(() => [
   { id: "tree", label: t("Arbre généalogique"), icon: GitBranch },
@@ -140,29 +146,30 @@ const currentTitle = computed(
 const selectedPerson = computed(() =>
   persons.value.find((p) => p.id === selectedId.value),
 );
-const generations = computed(() =>
-  persons.value.length
-    ? getGenerationCount({
-        persons: persons.value,
-        unions: unions.value,
-        parentLinks: parentLinks.value,
-      })
-    : 0,
-);
+const fullGraph = computed(() => layoutTree({
+  persons: persons.value,
+  unions: unions.value,
+  parentLinks: parentLinks.value,
+  rootPersonId: family.value?.rootPersonId,
+}));
+const generations = computed(() => fullGraph.value.nodes.reduce(
+  (count, node) => Math.max(count, node.generation + 1), 0,
+));
 const memberStats = computed(() =>
   getFamilyMemberStats(persons.value, familyId.value),
 );
 const familyRoots = computed(() =>
-  persons.value.filter(
-    (p) => !parentLinks.value.some((l) => l.childId === p.id),
-  ),
+  {
+    const children = new Set(parentLinks.value.map(link => link.childId));
+    return persons.value.filter(p => !children.has(p.id));
+  },
 );
+const finderIds = computed(() => finderPersonIds.value === null ? null : new Set(finderPersonIds.value));
 const filteredPersons = computed(() =>
   persons.value
     .filter(
       (person) =>
-        finderPersonIds.value === null ||
-        finderPersonIds.value.includes(person.id),
+        finderIds.value === null || finderIds.value.has(person.id),
     )
     .sort((a, b) =>
       personName(a).localeCompare(personName(b), intlLocale.value),
@@ -597,7 +604,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
 </script>
 
 <template>
-  <PublicFamilyPage v-if="publicSlug" :slug="publicSlug" />
+  <LazyPublicFamilyPage v-if="publicSlug" :slug="publicSlug" />
   <div v-else-if="!sessionReady" class="boot-screen">
     <span class="brand-symbol"><Leaf :size="30" /></span><strong>RACINES</strong
     ><LoaderCircle :size="23" class="spin" />
@@ -701,8 +708,8 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
               </button>
             </span>
           </label>
-          <p v-if="authError" class="form-error" role="alert">
-            {{ authError }}
+          <p v-if="authError || error" class="form-error" role="alert">
+            {{ authError || error }}
           </p>
           <button class="btn primary full" :disabled="busy">
             <LoaderCircle v-if="busy" :size="17" class="spin" />{{
@@ -724,7 +731,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
       >
     </main>
   </div>
-  <PlatformAdmin
+  <LazyPlatformAdmin
     v-else-if="user?.isPlatformAdmin"
     :user="user"
     :families="platformFamilies"
@@ -901,7 +908,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
         <div v-if="error" class="error-banner" role="alert">
           <Info :size="20" />
           <p>{{ error }}</p>
-          <button class="btn small-btn" @click="app.loadFamily">
+          <button class="btn small-btn" @click="inlineAction(app.loadFamilies)">
             {{ t("Réessayer") }}
           </button>
         </div>
@@ -910,7 +917,16 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
           <h2>{{ t("Votre espace se prépare.") }}</h2>
           <p>{{ t("Un administrateur doit vous rattacher à votre famille.") }}</p>
         </div>
-        <template v-if="family">
+        <div v-if="family && ((loading && !treeReady) || sectionLoading)" class="empty-state" role="status" aria-live="polite">
+          <LoaderCircle :size="28" class="spin" />
+          <p>{{ t("Chargement…") }}</p>
+        </div>
+        <div v-else-if="family && sectionError" class="error-banner" role="alert">
+          <Info :size="20" />
+          <p>{{ sectionError }}</p>
+          <button class="btn small-btn" @click="app.loadSection">{{ t("Réessayer") }}</button>
+        </div>
+        <template v-else-if="family && treeReady">
           <div v-if="section === 'tree'" class="tree-page">
             <div class="family-summary">
               <div>
@@ -936,8 +952,9 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
               </button>
             </div>
             <div class="section-toolbar member-search-toolbar">
-              <PersonFinder
+              <LazyPersonFinder
                 v-model="search"
+                :full-graph="fullGraph"
                 :persons="persons"
                 :unions="unions"
                 :parent-links="parentLinks"
@@ -963,7 +980,8 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
                 </button>
               </div>
             </div>
-            <FamilyTree
+            <LazyFamilyTree
+              :full-graph="fullGraph"
               :family-name="family?.name"
               :persons="persons"
               :unions="unions"
@@ -984,7 +1002,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
                 >
                   <Plus :size="17" />{{ t("Commencer notre arbre") }}
                 </button></template
-              ></FamilyTree
+              ></LazyFamilyTree
             >
             <div class="below-tree">
               <article class="family-memory-note">
@@ -1067,7 +1085,8 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
                 </div>
               </dl>
             </div>
-            <PersonFinder
+            <LazyPersonFinder
+              :full-graph="fullGraph"
               v-model="search"
               class="people-finder"
               :persons="persons"
@@ -1231,9 +1250,10 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
                 @click="galleryItem = item"
               >
                 <img
-                  :src="app.mediaUrl(item.id)"
+                  :src="app.mediaUrl(item.id, 'thumb')"
                   :alt="item.title"
                   loading="lazy"
+                  decoding="async"
                 />
                 <div>
                   <h3>{{ item.title }}</h3>
