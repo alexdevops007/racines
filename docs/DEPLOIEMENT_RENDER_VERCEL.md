@@ -2,7 +2,7 @@
 
 ## Backend Render · Frontend Vercel · MongoDB Atlas · Cloudflare R2
 
-**Version du guide : 19 décembre 2026**  
+**Version du guide : 28 décembre 2026**
 **Application : RACINES 0.1.0**  
 **Périmètre : préproduction réelle, sans données de démonstration**
 
@@ -45,7 +45,7 @@ Le dépôt contient des valeurs cohérentes entre `.env.preprod.example` et `ver
 | Projet Vercel | `racines-preprod` | Vérifier l’URL réellement attribuée |
 | URL frontend | `https://racines-preprod.vercel.app` | Reporter l’URL exacte dans `APP_ORIGIN` |
 | Service Render | `racines-api-preprod` | Vérifier l’URL réellement attribuée |
-| URL backend | `https://racines-api-preprod.onrender.com` | Reporter l’URL exacte dans `vercel.json` |
+| URL backend | `https://racines-api-preprod.onrender.com` | Reporter l’URL exacte dans les deux fichiers `vercel.json` |
 | Base Atlas | `racines_preprod` | Conserver une base dédiée |
 | Bucket R2 | `racines-preprod` | Créer un bucket privé standard |
 | Région Render | `Frankfurt` conseillée | Choisir avant la création ; la région ne se change pas librement ensuite |
@@ -209,7 +209,7 @@ Un `401` sur `/api/auth/session` sans cookie est normal. Une réponse `200` de s
 
 ## 7. Configurer le relais Vercel → Render
 
-Le dépôt contient `vercel.json`. Sa première réécriture doit viser l’URL Render réellement attribuée :
+Le dépôt contient `vercel.json` et `apps/web/vercel.json`. La première réécriture de chaque fichier doit viser l’URL Render réellement attribuée :
 
 ```json
 {
@@ -233,14 +233,17 @@ Dans **Add New → Project → Import Git Repository** :
 | Réglage Vercel | Valeur |
 | --- | --- |
 | Project Name | `racines-preprod` |
-| Root Directory | racine du dépôt, ne pas choisir seulement `apps/web` |
-| Framework Preset | Nuxt ou Other avec les overrides ci-dessous |
-| Install Command | `npm ci` |
-| Build Command | `npm run build:live` |
-| Output Directory | `apps/web/.output/public` |
+| Root Directory | Racine du dépôt ou `apps/web` pour un projet existant |
+| Include source files outside of the Root Directory in the Build Step | Activé si la racine est `apps/web` |
+| Framework Preset | Other |
+| Install Command | Utiliser la commande du fichier `vercel.json` du répertoire choisi |
+| Build Command | Utiliser la commande du fichier `vercel.json` du répertoire choisi |
+| Output Directory | `apps/web/.output/public` depuis la racine ou `.output/public` depuis `apps/web` |
 | Node.js Version | `24.x` |
 
-`vercel.json` fournit déjà le Build Command, l’Output Directory, le proxy API et le fallback SPA. Le mode démo est désactivé par le script `build:live`.
+Dans **Settings → Build and Deployment**, désactiver les anciennes surcharges des commandes et du répertoire de sortie. Vercel lit la configuration du répertoire choisi. Avec `apps/web` comme racine, le build a besoin du verrou npm commun et du paquet `packages/domain`. Les deux configurations installent les dépendances de ces espaces avec `npm ci` et appellent `npm run build:live`. Ce script force la génération statique dans `apps/web/.output/public` et désactive la démonstration.
+
+Pour un projet existant, enregistrer les réglages puis lancer un déploiement du nouveau commit. Vérifier que `/fr` affiche la connexion et que `/api/health` répond en JSON.
 
 ### 8.2 Première URL et synchronisation
 
@@ -351,7 +354,8 @@ Pour un rollback applicatif : utiliser le rollback Render et promouvoir un dépl
 | Session perdue après connexion | appel direct à Render, cookie bloqué ou HTTPS absent | Utiliser uniquement le domaine Vercel et le proxy `/api` |
 | `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR` | proxy présent mais `TRUST_PROXY` incorrect | Vérifier `NODE_ENV=production` et `TRUST_PROXY=1`; ne pas utiliser `true` sans limite |
 | Toutes les personnes partagent une même limite de débit | chaîne de proxies Vercel/Render vue comme une adresse commune | Ne pas relâcher la confiance proxy ; mesurer puis faire évoluer vers une liste de proxies explicite si nécessaire |
-| `/public/<slug>` renvoie 404 après rechargement | fallback SPA absent | Vérifier la réécriture `/(.*) → /index.html` dans `vercel.json` |
+| `Missing script: "build:live"` | Ancienne révision ou mauvais répertoire | Vérifier que le commit déployé contient `apps/web/package.json` et le `vercel.json` du répertoire sélectionné |
+| `/public/<slug>` renvoie 404 après rechargement | fallback SPA absent | Vérifier la réécriture vers `/index.html` dans le `vercel.json` du répertoire sélectionné |
 | `/api/health` fonctionne sur Render mais pas sur Vercel | mauvaise destination externe | Corriger l’URL `onrender.com` dans `vercel.json`, redéployer Vercel |
 | Photo impossible à importer | valeurs R2 erronées, mauvais bucket ou token insuffisant | Vérifier les quatre variables R2 et la permission Object Read & Write sur ce bucket |
 | R2 fonctionne sauf avec un bucket à juridiction | endpoint spécifique non pris en charge | Utiliser un bucket standard ou adapter explicitement `storage.js` |

@@ -1,6 +1,6 @@
 # RACINES — Notre maison de famille
 
-**Starter v0.1.0 · 24 décembre 2026 · Interface FR/EN/LN, français par défaut**
+**Starter v0.1.0 · 28 décembre 2026 · Interface FR/EN/LN, français par défaut**
 
 Une plateforme pour créer des espaces familiaux autonomes, conserver leur histoire et explorer les liens entre générations. L’**administrateur central** crée les familles et délègue chacune à son premier administrateur familial ; il n’accède pas automatiquement aux arbres privés. Chaque famille possède son propre arbre, ses membres, ses récits, ses photos et ses autorisations.
 
@@ -117,6 +117,8 @@ L'ouverture d'une session existante charge l'espace autorisé et son arbre en un
 
 Pour déployer cette version sur Render et Vercel, mettre à jour l'API Render avant le frontend Vercel afin que `/api/workspace` soit disponible au premier chargement de la nouvelle interface.
 
+Le script `npm run build:live` fonctionne depuis la racine du dépôt et depuis `apps/web`. Pour un projet Vercel dont **Root Directory** vaut `apps/web`, activer **Include source files outside of the Root Directory in the Build Step** pour inclure `packages/domain` et le fichier `package-lock.json` commun. Laisser Vercel utiliser les commandes et le dossier de sortie du `vercel.json` correspondant. Les réglages sont détaillés dans le [guide de déploiement](docs/DEPLOIEMENT_RENDER_VERCEL.md#8-déployer-le-frontend-sur-vercel).
+
 ## Langues et URLs
 
 L’interface propose le français (`/fr`), l’anglais (`/en`) et le lingala (`/ln`). Le français est utilisé lors de la première visite ; la racine `/` redirige ensuite vers la langue conservée. Le sélecteur de langue est disponible sur la connexion, l’administration centrale, l’espace familial et l’arbre public. Il conserve la préférence pendant un an dans le stockage local et dans le cookie `racines_locale`.
@@ -213,7 +215,7 @@ npm run typecheck
 npm run build:live
 ```
 
-Le test API démarre un MongoDB temporaire avec `mongodb-memory-server`. Son premier lancement peut télécharger le binaire MongoDB. Aucun test ne doit viser votre base de préproduction. Les commandes et résultats réellement vérifiés à la livraison figurent dans **docs/VALIDATION.md**.
+Le test API démarre un MongoDB temporaire avec `mongodb-memory-server-core`. Son premier lancement peut télécharger le binaire MongoDB. Aucun test ne doit viser votre base de préproduction. Les commandes et résultats réellement vérifiés à la livraison figurent dans **docs/VALIDATION.md**.
 
 ## Récupérer un accès
 

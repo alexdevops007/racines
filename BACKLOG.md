@@ -19,6 +19,7 @@
 - Mode grand écran accessible pour l’arbre privé et public, avec plein écran natif si disponible, vue de secours et sortie par `Échap`.
 - Impression de l’arbre privé ou public en PDF vectoriel A4 paysage, pagination automatique, repères de feuilles et cartes jamais coupées.
 - Démarrage authentifié d'une seule requête, chargement par rubrique, placement partagé de l'arbre, miniatures privées et cache des ressources statiques versionnées. Benchmark local et contrôles d'isolation réussis.
+- Compilation statique Vercel depuis la racine ou `apps/web` avec `build:live`. Vérification des deux configurations, des scripts npm et du verrou de dépendances.
 
 ## G01 — Histoire familiale réelle
 Remplacer les exemples avec les noms et renseignements fournis par chaque famille. Choisir la racine de chaque arbre, valider les filiations connues et laisser les inconnues vides. Prévoir un référent de confiance par famille. Ce travail demande des renseignements réels, pas un modèle d'IA qui invente des liens.

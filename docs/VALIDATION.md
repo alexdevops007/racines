@@ -1,6 +1,6 @@
 # Validation de livraison — RACINES 0.1.0
 
-**Date du relevé : 24 décembre 2026**
+**Date du relevé : 28 décembre 2026**
 
 Le domaine généalogique, les routes Express avec leur contrôle d’accès, le contrôle TypeScript et la compilation du frontend ont été vérifiés. Les services MongoDB, Atlas et R2 réels nécessitent encore une recette dans l’environnement de déploiement.
 
@@ -8,10 +8,12 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 
 | Contrôle | Résultat | Ce que le résultat établit |
 | --- | --- | --- |
-| `npm test` | **22/22 réussis** | 18 contrôles généalogiques, 3 contrôles de configuration MongoDB et 1 contrôle des URLs FR/EN/LN |
+| `npm test` | **23/23 réussis** | 18 contrôles généalogiques, 3 contrôles de configuration MongoDB, 1 contrôle des URLs FR/EN/LN et 1 contrôle des deux configurations Vercel |
 | `RACINES_TEST_DB=memory npm run test:api` | **25/25 réussis** | Comportement des routes de la vraie application Express via Supertest, avec base et stockage de test en mémoire, dont démarrage groupé et miniatures privées |
 | `npm run typecheck` | Réussi | Compatibilité des types du frontend à l’état vérifié |
 | `npm run build:live` | Réussi | Génération du frontend en mode réel, sans exécution des services externes |
+| Simulation Vercel | Réussie localement | Installation et compilation depuis la racine et `apps/web` avec `VERCEL=1` et une variable `npm_config_cache_dir` injectée. Les deux sorties contiennent `index.html`, les ressources Nuxt et `demoMode:false`. |
+| `npm audit` et `npm install-scripts ls` | 0 vulnérabilité rapportée et 0 script en attente | Vérification sur le verrou complet avec Node 24.22.3 et npm 11.19.1. |
 | Dernière compilation statique de démonstration | Réussie | Génération de l’aperçu comprenant l’ajustement final du repère fondateur |
 | Publication Sites privée | Succès retourné par le service | La version de démonstration a été publiée à l’URL indiquée plus bas |
 | Recette navigateur de la démonstration compilée | Parcours observés | Détail d’une personne, création d’une fiche, ajout d’une filiation et changement de rôle |
@@ -74,7 +76,7 @@ Deux tentatives de lancement d’un véritable MongoDB temporaire ont été réa
 | MongoDB 8 | Échec lié à la topologie CPU de l’hôte |
 | MongoDB 7 | Échec sur une opération non autorisée par l’environnement |
 
-Aucune de ces tentatives ne constitue un passage réussi de la suite sur MongoDB réel. Le mode normal de test est conservé : sans l’option mémoire, la suite utilise `MONGODB_TEST_URI` si cette variable est renseignée, ou tente de démarrer un processus MongoDB temporaire avec `mongodb-memory-server`.
+Aucune de ces tentatives ne constitue un passage réussi de la suite sur MongoDB réel. Le mode normal de test est conservé : sans l’option mémoire, la suite utilise `MONGODB_TEST_URI` si cette variable est renseignée, ou tente de démarrer un processus MongoDB temporaire avec `mongodb-memory-server-core`.
 
 Une connexion directe au MongoDB local déjà actif a toutefois été utilisée pour un nettoyage strictement ciblé : les deux anciennes familles nommées « Famille paternelle » et « Famille maternelle » ne contenaient aucune donnée généalogique, média, invitation ni compte familial. Leurs deux adhésions appartenaient au compte central. Les deux familles et ces deux adhésions ont été supprimées, puis leur absence a été vérifiée. Cette opération ponctuelle ne constitue pas un passage de la suite API sur MongoDB réel.
 

@@ -21,12 +21,12 @@
     "express-rate-limit": "^8.2.0",
     "cookie-parser": "^1.4.7",
     "multer": "^2.0.2",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "dotenv": "^17.2.3",
     "@aws-sdk/client-s3": "^3.950.0"
   },
   "devDependencies": {
     "supertest": "^7.1.4",
-    "mongodb-memory-server": "^11.0.0"
+    "mongodb-memory-server-core": "^12.1.0"
   }
 }

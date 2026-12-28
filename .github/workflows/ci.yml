@@ -24,7 +24,16 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm audit
       - run: npm test
       - run: npm run test:api
       - run: npm run typecheck
       - run: npm run build:live
+      - name: Check the Vercel build from apps/web
+        working-directory: apps/web
+        env:
+          VERCEL: '1'
+          NUXT_PUBLIC_DEMO_MODE: 'true'
+        run: |
+          npm run build:live
+          grep -q 'demoMode:false' .output/public/index.html

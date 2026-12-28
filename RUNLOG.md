@@ -1,7 +1,7 @@
 # Journal de livraison — RACINES
 
 **Version : 0.1.0**  
-**Date : 24 décembre 2026**
+**Date : 28 décembre 2026**
 
 Ce journal consigne les travaux et résultats confirmés pour la préparation du starter. Il distingue les vérifications terminées des intégrations qui restent à exécuter.
 
@@ -18,6 +18,8 @@ Ce journal consigne les travaux et résultats confirmés pour la préparation du
 | Tentative MongoDB 8 | Lancement d’un véritable processus MongoDB temporaire | Bloqué par une erreur de topologie CPU de l’environnement d’exécution |
 | Tentative MongoDB 7 | Nouvelle tentative avec un binaire MongoDB 7 | Bloquée par une opération non autorisée sur l’hôte |
 | Contrôle statique et compilation | Contrôle TypeScript et génération du frontend avec `build:live` | Réussis |
+| Build Vercel | Ajout de `build:live` à `@racines/web`, délégation depuis la racine, cible Nuxt statique explicite et chemins de sortie adaptés. Les commandes Vercel retirent la variable npm `cache-dir` avant exécution. | Les commandes des deux configurations ont réussi en local avec `VERCEL=1` et `npm_config_cache_dir` injecté. Chaque sortie contient `index.html`, les ressources attendues et `demoMode:false`. Déploiement distant à vérifier. |
+| Dépendances npm | Mise à jour de sharp, du serveur MongoDB de test et des dépendances indirectes. Autorisation limitée à `esbuild@0.28.2` et refus explicite du script facultatif de fsevents. | Audit complet de 15 alertes à 0, installation propre réussie et aucun script en attente. 23 tests du projet et 25 tests API en mémoire réussis. |
 | Publication Sites | Publication de la démonstration en accès privé | Succès natif confirmé ; adresse indiquée ci-dessous |
 | Navigateur, démonstration compilée | Ouverture de la fiche Joseph, création d’une personne temporaire et ajout du lien parental | Parcours observés dans la démonstration |
 | Interface multi-familles | Console centrale, espace d’administration familiale et page publique en lecture seule | Typecheck et compilation `build:live` réussis ; recette visuelle réelle restant à effectuer |

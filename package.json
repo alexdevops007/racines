@@ -18,7 +18,7 @@
     "dev:full": "concurrently -k -n API,WEB \"npm run dev --workspace=@racines/api\" \"npm run dev --workspace=@racines/web\"",
     "build": "npm run build:site",
     "build:site": "cross-env NUXT_PUBLIC_DEMO_MODE=true npm run generate --workspace=@racines/web && node scripts/copy-site.mjs",
-    "build:live": "cross-env NUXT_PUBLIC_DEMO_MODE=false npm run generate --workspace=@racines/web",
+    "build:live": "npm run build:live --workspace=@racines/web",
     "test": "node --test tests/*.test.mjs",
     "test:api": "npm run test --workspace=@racines/api",
     "typecheck": "npm run typecheck --workspace=@racines/web",
@@ -31,6 +31,18 @@
     "preview:demo": "node scripts/preview-demo.mjs",
     "reset-password": "npm run reset-password --workspace=@racines/api",
     "test:api:memory": "cross-env RACINES_TEST_DB=memory npm run test:api"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents": false
+  },
+  "overrides": {
+    "archiver": {
+      "readdir-glob": "4.0.1"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.2.3"
+    }
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

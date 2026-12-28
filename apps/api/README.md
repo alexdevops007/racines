@@ -82,7 +82,7 @@ La suite contient 24 scénarios de comportement HTTP et d’autorisation : absen
 npm test --workspace=@racines/api
 ```
 
-Par défaut, `mongodb-memory-server` télécharge puis démarre un véritable processus MongoDB 8.0.17 jetable. Il ne s’agit pas du test double ci-dessous. Le premier lancement nécessite internet. Vous pouvez choisir `MONGOMS_VERSION` ou fournir `MONGODB_TEST_URI` pour utiliser votre serveur de test. La suite crée une base temporaire `racines_test_*`, puis supprime uniquement cette base.
+Par défaut, `mongodb-memory-server-core` télécharge puis démarre un véritable processus MongoDB 8.0.17 jetable. Il ne s’agit pas du test double ci-dessous. Le premier lancement nécessite internet. Vous pouvez choisir `MONGOMS_VERSION` ou fournir `MONGODB_TEST_URI` pour utiliser votre serveur de test. La suite crée une base temporaire `racines_test_*`, puis supprime uniquement cette base.
 
 ### Mode test double explicite
 

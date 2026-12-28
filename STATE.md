@@ -1,7 +1,7 @@
 # État du projet — RACINES
 
 **Version : 0.1.0**  
-**Date du constat : 24 décembre 2026**
+**Date du constat : 28 décembre 2026**
 **État : socle multi-familles implémenté, testé et compilé ; connexions de déploiement réelles à vérifier.**
 
 ## Périmètre livré
@@ -24,12 +24,14 @@ Le chargement initial authentifié passe par `/api/workspace`. Les données seco
 
 ## Vérifications confirmées
 
-| Vérification | État au 24 décembre 2026 |
+| Vérification | État au 28 décembre 2026 |
 | --- | --- |
-| Règles, placement, ordre des fratries, statistiques, lignée et URLs localisées | **22 tests sur 22 réussis**, dont 3 pour la configuration MongoDB et 1 pour les routes de langue |
+| Règles, placement, ordre des fratries, statistiques, lignée, URLs et configuration | **23 tests sur 23 réussis**, dont 3 pour MongoDB, 1 pour les routes de langue et 1 pour la cohérence des configurations Vercel |
 | Routes, séparation plateforme/familles, publication, miniatures et proxy Express/Supertest | **25 tests sur 25 réussis**, avec `RACINES_TEST_DB=memory` explicite |
 | Contrôle TypeScript du frontend | Réussi |
 | Compilation du frontend en mode réel, `build:live` | Réussie |
+| Compilation Vercel simulée en local | Installation et génération réussies depuis la racine et `apps/web` avec `VERCEL=1`. Vérification de `index.html`, des ressources Nuxt et de `demoMode:false` dans le dossier configuré. |
+| Dépendances npm | `npm audit` indique 0 vulnérabilité. `npm install-scripts ls` indique 0 script en attente. Installation complète vérifiée sur Node 24.22.3 et npm 11.19.1. |
 | Publication de l’aperçu Sites privé | Succès confirmé par le service de déploiement |
 | Parcours navigateur sur la démonstration compilée | Fiche de Joseph, création d’une personne temporaire et ajout du lien parental avec Joseph observés |
 | Simulation d’un compte familial | Une seule famille visible ; aucune navigation vers les autres tenants |
