@@ -216,6 +216,8 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     Ascendants: "Ancestors",
     Descendants: "Descendants",
     "Toutes les générations": "All generations",
+    "Toutes les branches": "All branches",
+    "Afficher une branche": "View a branch",
     génération: "generation",
     "Tout commence par une personne.": "It all starts with one person.",
     "Ajoutez le patriarche, la matriarche ou la personne à l’origine de votre histoire.":
@@ -776,6 +778,8 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     Ascendants: "Bankɔkɔ",
     Descendants: "Bakitani",
     "Toutes les générations": "Bileko nyonso",
+    "Toutes les branches": "Bitape nyonso",
+    "Afficher une branche": "Lakisa etape moko",
     génération: "eleko",
     "Tout commence par une personne.": "Nyonso ebandaka na moto moko.",
     "Ajoutez le patriarche, la matriarche ou la personne à l’origine de votre histoire.":

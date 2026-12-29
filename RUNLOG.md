@@ -53,6 +53,16 @@ Ce journal consigne les travaux et résultats confirmés pour la préparation du
 
 Les modifications du 29 décembre ont été vérifiées localement. Le déploiement de cette version, l’authentification en préproduction, la persistance Atlas, les fichiers R2 et les dialogues d’impression de Safari et Firefox restent à vérifier.
 
+## Placement des branches et impression adaptative du 29 décembre 2026
+
+Le moteur commun à l’écran et au PDF regroupe les enfants selon les parents déclarés. Les générations conservent leur ordre de naissance. Le test avec deux fratries de cinq et six enfants vérifie les 18 relations et le placement des deux parents au-dessus de leurs enfants.
+
+Les 24 tests du projet, le contrôle TypeScript et la compilation `build:live` ont réussi. Sur Chromium à 1440 × 900 px, le menu des branches a permis de passer de 19 à 10 personnes puis de retrouver les 19 fiches. À 390 × 844 px, l’aperçu et les changements de feuille ont été vérifiés au clavier en français, anglais et lingala.
+
+Les PDF A4 paysage des arbres fictifs de 8, 14, 19 et 255 personnes occupent respectivement 1, 2, 4 et 51 pages, plan compris. Aucun chevauchement de fiches, aucune fiche coupée ou répétée et aucune image matricielle. Les 21 destinations du PDF de 19 personnes et les 286 destinations de celui de 255 personnes ont été vérifiées dans les fichiers. Les essais complémentaires incluent une lignée de 33 générations, une fratrie de 35 enfants et une fiche avec 160 caractères.
+
+La copie locale du PDF fourni regroupe les huit fiches et les sept traits sur une feuille. Les quatre noms abrégés dans le fichier source ont conservé leur texte d’origine. La nouvelle version du frontend reste à déployer. Les tests ont utilisé des données fictives locales, sans connexion à Atlas ou R2.
+
 ## Publication privée
 
 URL retournée lors du succès de publication :

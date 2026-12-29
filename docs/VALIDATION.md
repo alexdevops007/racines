@@ -8,7 +8,7 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 
 | Contrôle | Résultat | Ce que le résultat établit |
 | --- | --- | --- |
-| `npm test` | **23/23 réussis** | 18 contrôles généalogiques, 3 contrôles de configuration MongoDB, 1 contrôle des URLs FR/EN/LN et 1 contrôle des deux configurations Vercel |
+| `npm test` | **24/24 réussis** | 19 contrôles généalogiques, 3 contrôles de configuration MongoDB, 1 contrôle des URLs FR/EN/LN et 1 contrôle des deux configurations Vercel |
 | `RACINES_TEST_DB=memory npm run test:api` | **29/29 réussis** | Routes Express via Supertest avec base et stockage de test en mémoire. Publication sélective, révocation, connexion groupée, correction des liens et miniatures privées |
 | `npm run typecheck` | Réussi | Compatibilité des types du frontend à l’état vérifié |
 | `npm run build:live` | Réussi | Génération du frontend en mode réel, sans exécution des services externes |
@@ -26,7 +26,7 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 | Documentation de préproduction Render/Vercel | Réussie localement | Guide source converti en PDF de 12 pages (475 Ko, 16 liens), couverture inspectée ; syntaxe `vercel.json` et structure privée `.env.preprod` contrôlées séparément |
 | Navigation multilingue dans Chrome headless | Réussie | Français par défaut, bascules EN/LN, préfixes d’URL, attribut `lang`, persistance après rechargement et page publique LN directe ; sélecteur clavier sans débordement à 390 × 844 px |
 | Grand écran de l’arbre dans Chrome headless | Réussi | Activation clavier, panneau couvrant 1440 × 900 px, contrôle mobile 390 × 844 px, état accessible et sortie avec `Échap` |
-| Impression PDF de l’arbre dans Chrome headless | Réussie | Aperçu intégré, 2 feuilles A4 paysage, 14 personnes distinctes, 0 carte tronquée, 0 image matricielle. PDF de 201 960 octets. Clavier mobile et ouverture depuis le grand écran testés. |
+| Impression PDF de l’arbre dans Chrome headless | Réussie | Aperçu intégré et navigation mobile au clavier. Arbre de 19 fiches avec plan et 3 feuilles A4 paysage. Arbre de 255 fiches sur 51 pages. Aucune fiche tronquée ou répétée. Toutes les destinations internes vérifiées. |
 | Partage et modification des liens | Réussis | Navigation à 390 × 844 px, publication de deux fiches et consultation sans compte en FR/EN/LN. Correction de la filiation et de l’union sur mobile. Révocation du lien sur ordinateur. |
 | Connexion et affichage des cartes | Réussis | Médiane de trois essais par version avec 150 ms de délai simulé par requête. Connexion de 386 à 237 ms et arbre public de 193 à 179 ms. Détail dans [RUNLOG.md](../RUNLOG.md). |
 | Optimisation de chargement | Réussie en simulation locale | Chromium, API Express en mémoire avec délai de 120 ms par requête et 14 cartes affichées : 7 appels contre 1, médiane de 418 ms contre 176 ms sur trois chargements. Navigation à 390 × 844 px au clavier, sans débordement ; récits/galerie/admin chargés à la demande. Arbre public et catalogue central : 1 appel chacun. Révocation suivie de l'effacement des données et d'une nouvelle vérification. |

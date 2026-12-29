@@ -108,6 +108,7 @@ export interface TreeEdge {
   id: string;
   type: "parent" | "union";
   kind?: ParentKind;
+  branch?: number;
   status?: UnionStatus;
   source: string;
   target: string;

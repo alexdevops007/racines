@@ -167,6 +167,8 @@
   min-width: 0;
 }
 .tree-header-controls .lineage-direction select {
+  max-width: min(240px, 100%);
+  text-overflow: ellipsis;
   color: var(--primary-dark);
   border-color: #d9c9e6;
   background-color: #f8f3fc;
@@ -1468,11 +1470,14 @@ svg {
   pointer-events: none;
 }
 .tree-edge {
-  stroke: #cbbbdc;
-  stroke-width: 1.6;
+  stroke: #805aa5;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.tree-branch-1 { stroke: #347981; }
+.tree-branch-2 { stroke: #946223; }
+.tree-branch-3 { stroke: #506aa1; }
 .tree-edge-union {
   stroke: #c99798;
   stroke-width: 2;
@@ -4658,10 +4663,14 @@ form label {
 }
 .node-person > div > span {
   font-size: 12px;
+  color: #665775;
 }
 .node-meta {
-  color: #9a7dad;
+  color: #69527f;
 }
+.node-gen { color: #624579; }
+.node-person strong { color: #392b49; }
+.person-node:focus-visible { outline: 3px solid #71479d; outline-offset: 3px; }
 .tree-panel-title > div > span,
 .heading-family > span,
 .member-card-meta > span,

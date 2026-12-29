@@ -88,6 +88,7 @@ useHead(() => ({
         :photo-url="emptyPhoto"
         :selected-id="selectedId"
         @select="selectedId = $event"
+        @lineage="showLineage"
         @clear-lineage="lineagePersonId = ''"
       />
       <aside v-if="selectedPerson" class="public-person-summary">

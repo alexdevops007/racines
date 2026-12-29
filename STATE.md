@@ -18,7 +18,9 @@ Les espaces privé et public proposent une recherche par identité, lieu ou ann�
 
 L’arbre privé comme l’arbre public disposent d’un mode grand écran. Le contrôle reste disponible avec le zoom et le recentrage, utilise l’API plein écran lorsqu’elle est autorisée et une vue fixe couvrant la fenêtre dans le cas contraire. La touche `Échap` restaure la page.
 
-Les deux arbres disposent d’un aperçu A4 paysage intégré à la page avec les commandes **Agrandir** et **Ajuster**. Le navigateur imprime le document de l’aperçu. Les textes, cartes et connecteurs restent vectoriels dans le PDF. Les portraits privés restent dans l’espace familial.
+Les arbres privés et publics regroupent les enfants par parents et distinguent les branches par la couleur des traits. Le menu **Toutes les branches** permet d’isoler les descendants d’un parent. Les grands arbres s’ouvrent à 90 % sur ordinateur et à 100 % sur mobile.
+
+Les deux arbres disposent d’un aperçu A4 paysage intégré avec zoom et navigation entre feuilles. Chaque personne figure une seule fois. Les renvois indiquent les pages des proches. Les textes, cartes et connecteurs restent vectoriels. Les portraits privés restent dans l’espace familial.
 
 L’interface est disponible en français, anglais et lingala, avec le français par défaut. Les URLs privées, publiques et d’invitation portent `/fr`, `/en` ou `/ln`. La préférence est conservée dans le navigateur ; les données familiales restent des documents MongoDB uniques, indépendants de la langue d’affichage.
 
@@ -28,7 +30,7 @@ Le chargement d’une session existante passe par `/api/workspace`. La connexion
 
 | Vérification | État au 29 décembre 2026 |
 | --- | --- |
-| Règles, placement, ordre des fratries, statistiques, lignée, URLs et configuration | **23 tests sur 23 réussis**, dont 3 pour MongoDB, 1 pour les routes de langue et 1 pour la cohérence des configurations Vercel |
+| Règles, placement, ordre des fratries, statistiques, lignée, URLs et configuration | **24 tests sur 24 réussis**, dont le scénario à 19 personnes réparties sur quatre générations et deux fratries voisines |
 | Routes, séparation plateforme/familles, publication, modification des liens, miniatures et proxy Express/Supertest | **29 tests sur 29 réussis**, avec `RACINES_TEST_DB=memory` explicite |
 | Partage et édition sur mobile | Chromium à 390 × 844 px. Sélection et copie du lien, consultation anonyme de 2 fiches, FR/EN/LN, correction d’une filiation et d’une union, rejet d’une inversion incompatible. Désactivation confirmée sur ordinateur. |
 | Connexion et premier affichage de 14 personnes | Médiane de 3 essais sur chaque version dans Chromium avec 150 ms de latence simulée par requête API. **386 → 237 ms**, 2 → 1 requête après soumission. Page publique **193 → 179 ms**, 1 requête. |
@@ -52,7 +54,8 @@ Le chargement d’une session existante passe par `/api/workspace`. La connexion
 | Configuration Atlas locale | URI `mongodb+srv` détectée ; Compose corrigé pour la respecter et contrôle des valeurs modèles ajouté. La connexion n’est pas encore validable car `<db_password>` est toujours présent dans le fichier privé |
 | Interface multilingue | Chrome headless : français initial, passages EN/LN, URLs et attribut `lang` mis à jour, préférence conservée après rechargement et page publique LN directe traduite ; sélecteur utilisé au clavier à 390 × 844 px sans débordement |
 | Grand écran de l’arbre | Chrome headless : ouverture avec `Entrée` à **1440 × 900 px**, panneau couvrant la fenêtre, état accessible mis à jour ; vue de secours également contrôlée à **390 × 844 px** et fermeture avec `Échap` |
-| Impression PDF de l’arbre | Chromium, aperçu intégré ouvert au clavier à 390 × 844 px et depuis le grand écran à 1440 × 900 px. Arbre fictif de 14 personnes sur 2 feuilles, 0 carte tronquée. PDF A4 paysage de **201 960 octets**, 2 pages et 0 image matricielle. |
+| Impression PDF de l’arbre | Chromium, aperçu au clavier à 390 × 844 px. Arbres fictifs de 8, 19 et 255 personnes sur respectivement 1, 4 et 51 pages A4 paysage, plan compris. Aucune fiche coupée ou répétée et aucune image matricielle. |
+| Lecture des branches | Chromium à 1440 × 900 px. Fiches de 162 px de large à 90 %. Sélection d’une branche de 10 personnes puis retour aux 19 personnes. |
 | Rapidité du chargement | Chromium, compilation réelle et API Express sur base de test en mémoire avec délai de 120 ms par requête : **7 → 1** appels au démarrage, médiane de 3 chargements **418 → 176 ms** pour 14 membres. Navigation clavier à 390 × 844 px : récits 1 appel, galerie 1, administration 2, annuaire/arbre 0. Arbre public et catalogue central : 1 appel chacun. Accès révoqué : données effacées et nouvel état vérifié. Miniatures 640 px et compatibilité des anciennes photos vérifiées par les tests API. |
 | Serveur de développement local actif | Lecture seule via `localhost:3000` : `/fr` HTTP 200 en 12 ms, `/api/health` HTTP 200 en 104 ms, `/api/workspace` anonyme HTTP 401 en 6 ms. Ces mesures HTTP ne couvrent pas le rendu d'une famille réelle. |
 

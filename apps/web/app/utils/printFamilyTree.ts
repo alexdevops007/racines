@@ -46,6 +46,7 @@ function escapeHtml(value: unknown) {
 function edgeClass(edge: TreeEdge) {
   return [
     "tree-edge",
+    edge.type === "parent" ? `tree-branch-${edge.branch}` : "",
     edge.type === "union" ? "tree-edge-union" : "",
     edge.kind === "adoptive" ? "tree-edge-adoptive" : "",
     edge.kind === "guardian" ? "tree-edge-guardian" : "",
@@ -77,7 +78,10 @@ function printStyles() {
     a:hover, a:focus-visible { text-decoration: underline; }
     .tree-area { position: relative; width: ${PRINT_WIDTH}px; height: ${PRINT_HEIGHT}px; justify-self: center; background-color: #fcfbfe; border-radius: 10px; outline: 1px solid #e4ddee; }
     .tree-lines { position: absolute; inset: 0; pointer-events: none; }
-    .tree-edge { fill: none; stroke: #88709e; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .tree-edge { fill: none; stroke: #805aa5; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .tree-branch-1 { stroke: #347981; }
+    .tree-branch-2 { stroke: #946223; }
+    .tree-branch-3 { stroke: #506aa1; }
     .tree-edge-union { stroke: #b56569; stroke-width: 2.2; }
     .tree-edge-adoptive { stroke: #40866f; stroke-dasharray: 6 4; }
     .tree-edge-guardian { stroke: #916323; stroke-dasharray: 2 4; }

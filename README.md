@@ -154,7 +154,9 @@ Chaque résultat permet d’ouvrir la fiche ou de choisir **Voir sa lignée**. C
 
 Le bouton **Grand écran**, placé avec les contrôles de zoom sous l’arbre, étend l’arbre à toute la fenêtre tout en conservant le déplacement, le zoom et les filtres. Il utilise le plein écran du navigateur lorsqu’il est disponible, avec une vue agrandie de secours sinon. Le même bouton ou la touche `Échap` ramène à la page normale.
 
-Le bouton **Imprimer en PDF** ouvre l’aperçu dans la page de l’arbre. Utiliser **Agrandir** pour lire les fiches et **Ajuster** pour voir la feuille entière. Le document est découpé automatiquement en feuilles A4 paysage numérotées, avec un chevauchement calculé pour qu’aucune carte de personne ne soit coupée. Les cartes, textes et liens restent vectoriels. Choisir **Imprimer en PDF** dans l’aperçu, puis « Enregistrer au format PDF » dans le dialogue du navigateur. La lignée et le filtre de génération actifs sont respectés. Les portraits privés restent dans l’espace familial.
+Le menu **Toutes les branches** permet de choisir un parent et de suivre ses descendants. La croix ramène à l’arbre complet. Sur un grand arbre, le zoom initial privilégie la lecture des fiches. Le bouton d’ajustement affiche l’ensemble de l’arbre.
+
+Le bouton **Imprimer en PDF** ouvre l’aperçu dans la page. Une fiche apparaît une seule fois. Quand une branche continue sur une autre feuille, les flèches ↑, ↓ et ↔ indiquent la page des parents, des enfants ou du partenaire. Au-delà de deux feuilles d’arbre, le plan donne accès à chaque partie. Utiliser **Agrandir**, **Ajuster** et les flèches de navigation pour contrôler les feuilles. Choisir **Imprimer en PDF**, puis « Enregistrer au format PDF » dans le dialogue du navigateur. Les feuilles A4 paysage respectent la branche et les générations affichées. Les portraits privés restent dans l’espace familial.
 
 ## Partager l’arbre sans compte
 

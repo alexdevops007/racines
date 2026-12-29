@@ -1027,6 +1027,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
               :photo-url="app.photoUrl"
               :selected-id="selectedId"
               @select="selectPerson"
+              @lineage="showLineage"
               @clear-lineage="lineagePersonId = ''"
               ><template #empty-action
                 ><button

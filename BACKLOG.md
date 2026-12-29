@@ -18,7 +18,8 @@
 - Guide source et PDF pour une préproduction Render/Vercel, réécriture API de même origine et génération locale sécurisée de `.env.preprod`.
 - Interface français/anglais/lingala avec français par défaut, routes `/fr`, `/en`, `/ln`, préférence navigateur persistante et données familiales inchangées au changement de langue.
 - Mode grand écran accessible pour l’arbre privé et public, avec plein écran natif si disponible, vue de secours et sortie par `Échap`.
-- Impression de l’arbre privé ou public depuis un aperçu intégré, avec zoom, pagination vectorielle A4 paysage et repères de feuilles.
+- Placement des fratries par parents déclarés, centrage des branches, couleurs distinctes et sélection des descendants d’un parent.
+- Impression A4 paysage avec une fiche par personne, plan des grands arbres, renvois entre pages et navigation au clavier dans l’aperçu intégré.
 - Démarrage authentifié d'une seule requête, chargement par rubrique, placement partagé de l'arbre, miniatures privées et cache des ressources statiques versionnées. Benchmark local et contrôles d'isolation réussis.
 - Compilation statique Vercel depuis la racine ou `apps/web` avec `build:live`. Vérification des deux configurations, des scripts npm et du verrou de dépendances.
 

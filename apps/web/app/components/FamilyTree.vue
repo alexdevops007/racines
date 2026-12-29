@@ -37,6 +37,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   select: [id: string];
+  lineage: [id: string];
   add: [];
   clearLineage: [];
 }>();
@@ -116,6 +117,16 @@ const maxGeneration = ref("all");
 const generationCount = computed(
   () => Math.max(0, ...graph.value.nodes.map((n: any) => n.generation)) + 1,
 );
+const branchParents = computed(() => {
+  const ids = new Set(treeParentLinks.value.map(link => link.parentId));
+  return graph.value.nodes.filter(node => ids.has(node.personId));
+});
+function showBranch(event: Event) {
+  const id = (event.target as HTMLSelectElement).value;
+  if (!id) return;
+  lineageDirection.value = "descendants";
+  emit("lineage", id);
+}
 const normalize = (value: string) =>
   value
     .normalize("NFD")
@@ -189,8 +200,10 @@ function fitToViewport() {
 }
 function initialView() {
   if (!viewport.value || userAdjustedView) return;
-  if (viewport.value.clientWidth <= 600) {
-    zoom.value = 1;
+  const width = viewport.value.clientWidth;
+  const fitScale = Math.min((width - 48) / graph.value.width, (viewport.value.clientHeight - 70) / graph.value.height);
+  if (width <= 600 || fitScale < 0.85) {
+    zoom.value = width <= 600 ? 1 : 0.9;
     nextTick(() => centerRoot());
   } else fitToViewport();
 }
@@ -363,6 +376,9 @@ onBeforeUnmount(() => {
     document.exitFullscreen().catch(() => undefined);
 });
 watch(viewport, observeViewport, { flush: "post" });
+watch(lineageActive, active => {
+  if (!active) lineageDirection.value = "all";
+});
 watch(
   () => [activeRootId.value, lineageDirection.value],
   () => {
@@ -436,6 +452,15 @@ function dragEnd() {
         </div>
       </div>
       <div class="tree-header-controls">
+        <label v-if="!lineagePerson && branchParents.length > 1" class="select-inline lineage-direction">
+          <span class="sr-only">{{ t("Afficher une branche") }}</span>
+          <select @change="showBranch">
+            <option value="">{{ t("Toutes les branches") }}</option>
+            <option v-for="node in branchParents" :key="node.personId" :value="node.personId">
+              {{ personName(people[node.personId]) }} · G{{ node.generation + 1 }}
+            </option>
+          </select>
+        </label>
         <label v-if="lineagePerson" class="select-inline lineage-direction">
           <span class="sr-only">{{ t("Partie de la lignée affichée") }}</span>
           <select v-model="lineageDirection">
@@ -515,6 +540,7 @@ function dragEnd() {
               fill="none"
               :class="[
                 'tree-edge',
+                edge.type === 'parent' && `tree-branch-${edge.branch}`,
                 edge.type === 'union' ? 'tree-edge-union' : '',
                 edge.kind === 'adoptive' ? 'tree-edge-adoptive' : '',
                 edge.kind === 'guardian' ? 'tree-edge-guardian' : '',
@@ -533,6 +559,7 @@ function dragEnd() {
             }"
             :style="{ left: node.x + 'px', top: node.y + 'px' }"
             :aria-label="`${t('Voir la fiche')} · ${personName(people[node.personId])}`"
+            :title="personName(people[node.personId])"
             @click="selectPerson(node.personId)"
           >
             <span v-if="node.personId === activeRootId" class="root-tag"

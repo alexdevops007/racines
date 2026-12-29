@@ -722,7 +722,15 @@ export function layoutTree(input = {}) {
   // ordered by the children's own birth dates. A partner's ancestry and every
   // descendant branch, including the selected root, are deliberately excluded
   // from these constraints.
-  for (const row of rows.values()) {
+  for (const rank of sortedRanks) {
+    const row = rows.get(rank);
+    // A final top-down pass keeps the members of a family together even
+    // when the children of different parents have interleaved birth dates.
+    const anchors = new Map(row.map(component => {
+      const parents = [...component.parents].map(id => components.get(id));
+      return [component.id, parents.length ? average(parents.map(midpoint)) : midpoint(component)];
+    }));
+    row.sort((a, b) => anchors.get(a.id) - anchors.get(b.id));
     sortSiblingComponents(row, byId);
     let x = PADDING + (contentWidth - rowWidth(row)) / 2;
     for (const component of row) {
@@ -730,29 +738,29 @@ export function layoutTree(input = {}) {
       x += component.width + GROUP_GAP;
     }
   }
-  // Align smaller descendant rows with their parent units, without overlaps.
-  for (const rank of sortedRanks.slice(1)) {
+  // Centre each parent over the span of its children. Start with the last
+  // generation so an entire branch stays aligned as the tree grows.
+  for (const rank of [...sortedRanks].reverse()) {
     const row = rows.get(rank);
-    let cursor = PADDING;
-    for (const c of row) {
-      const parents = [...c.parents]
-        .map((id) => components.get(id))
-        .filter(Boolean);
-      const desired = parents.length
-        ? average(parents.map(midpoint)) - c.width / 2
-        : c.x;
-      c.x = Math.max(cursor, desired);
-      cursor = c.x + c.width + GROUP_GAP;
-    }
-    const overflow = row.at(-1).x + row.at(-1).width - (PADDING + contentWidth);
-    if (overflow > 0) {
-      for (let i = row.length - 1; i >= 0; i--) {
-        const ceiling =
-          i === row.length - 1
-            ? PADDING + contentWidth
-            : row[i + 1].x - GROUP_GAP;
-        row[i].x = Math.min(row[i].x, ceiling - row[i].width);
+    let cursor = PADDING + contentWidth;
+    for (let i = row.length - 1; i >= 0; i--) {
+      const c = row[i];
+      const children = [...c.children].map(id => components.get(id)).filter(child => child.rank > rank);
+      const parents = [...c.parents].map(id => components.get(id)).filter(parent => parent.rank < rank);
+      let desired = c.x;
+      if (children.length) {
+        const centers = children.map(midpoint);
+        desired = (Math.min(...centers) + Math.max(...centers) - c.width) / 2;
+      } else if (rank === sortedRanks.at(-1) && parents.length) {
+        desired = average(parents.map(midpoint)) - c.width / 2;
       }
+      c.x = Math.min(cursor - c.width, desired);
+      cursor = c.x - GROUP_GAP;
+    }
+    cursor = PADDING;
+    for (const c of row) {
+      c.x = Math.max(cursor, c.x);
+      cursor = c.x + c.width + GROUP_GAP;
     }
   }
   const nodes = [];
@@ -819,13 +827,17 @@ export function layoutTree(input = {}) {
         a.minX - b.minX || a.maxX - b.maxX || a.key.localeCompare(b.key),
     );
     const lanes = [];
-    for (const group of groups) {
+    for (const [index, group] of groups.entries()) {
+      group.branch = index % 4;
       let lane = lanes.findIndex((end) => end + 16 < group.minX);
+      if (index > 0 && lane === groups[index - 1].lane) {
+        lane = lanes.findIndex((end, slot) => slot !== lane && end + 16 < group.minX);
+      }
       if (lane < 0) lane = lanes.length;
       lanes[lane] = group.maxX;
       group.lane = lane;
     }
-    for (const group of groups) {
+    for (const [index, group] of groups.entries()) {
       const gap = group.childTop - group.parentBottom;
       const start = group.parentBottom + Math.min(20, gap / 4);
       const end = group.childTop - Math.min(20, gap / 4);
@@ -881,6 +893,7 @@ export function layoutTree(input = {}) {
       id: link.id,
       type: "parent",
       kind: link.kind,
+      branch: groupForLink.get(link.id)?.branch,
       source: parent.personId,
       target: child.personId,
       path,

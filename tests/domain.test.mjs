@@ -352,6 +352,31 @@ test("siblings are ordered only by their own birth dates, never by partners or d
   assert.ok(rootedX("eldest") < rootedX("eldest-partner"));
 });
 
+test("neighbouring branches keep their children together despite interleaved birth dates and uneven descendants", () => {
+  const persons = [p("root"), p("a", "a", "1950-01-01"), p("b", "a", "1951-01-01"), p("c", "a", "1952-01-01")];
+  const parentLinks = ["a", "b", "c"].map(id => link("root", id));
+  for (const [parent, count] of [["b", 5], ["c", 6]]) {
+    for (let i = 0; i < count; i++) {
+      const id = parent + i;
+      persons.push(p(id, "a", `19${80 + i}-0${parent === "b" ? 1 : 2}-01`));
+      parentLinks.push(link(parent, id));
+    }
+  }
+  for (const [parent, child] of [["b0", "first"], ["b0", "second"], ["b0", "third"], ["b3", "fourth"]]) {
+    persons.push(p(child));
+    parentLinks.push(link(parent, child));
+  }
+  const result = layoutTree({ persons, parentLinks, rootPersonId: "root" });
+  const x = id => result.nodes.find(node => node.personId === id).x;
+  assert.equal(result.nodes.length, 19);
+  assert.ok(x("b4") < x("c0"));
+  assert.ok(x("b0") < x("b3") && x("c0") < x("c5"));
+  assert.ok(x("b") >= x("b0") && x("b") <= x("b4"));
+  assert.ok(x("c") >= x("c0") && x("c") <= x("c5"));
+  assert.deepEqual(result.edges.map(edge => [edge.source, edge.target]).sort(),
+    parentLinks.map(edge => [edge.parentId, edge.childId]).sort());
+});
+
 test("touching unrelated parental branches do not share a horizontal junction", () => {
   const demo = createDemoData();
   const result = layoutTree({
