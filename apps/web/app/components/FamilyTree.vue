@@ -6,7 +6,7 @@ import {
   lifeDates,
 } from "@racines/domain";
 import type { TreeLayout } from "@racines/domain";
-import { printFamilyTree } from "../utils/printFamilyTree";
+import { buildPrintDocument } from "../utils/printFamilyTree";
 import {
   Minus,
   Plus,
@@ -40,6 +40,11 @@ const emit = defineEmits<{
 }>();
 const { intlLocale, locale, t } = useAppLocale();
 const panel = ref<HTMLElement | null>(null);
+const printDocument = ref("");
+const printFrame = ref<HTMLIFrameElement | null>(null);
+const printReady = ref(false);
+const actualSize = ref(false);
+let previewObserver: ResizeObserver | undefined;
 const nativeFullscreen = ref(false);
 const fallbackFullscreen = ref(false);
 const isFullscreen = computed(
@@ -201,8 +206,11 @@ function focusRoot() {
   zoom.value = 1;
   nextTick(() => centerRoot("smooth"));
 }
-function printTree() {
-  const opened = printFamilyTree({
+async function printTree() {
+  if (isFullscreen.value) await toggleFullscreen();
+  printReady.value = false;
+  actualSize.value = false;
+  printDocument.value = buildPrintDocument({
     familyName: props.familyName || t("Notre famille"),
     treeTitle: lineagePerson.value
       ? t("Lignée de {name}", { name: personName(lineagePerson.value) })
@@ -215,10 +223,30 @@ function printTree() {
     rootPersonId: activeRootId.value,
     translate: t,
   });
-  if (!opened)
-    window.alert(
-      t("La fenêtre d’impression a été bloquée. Autorisez les fenêtres surgissantes puis réessayez."),
-    );
+}
+function preparePreview() {
+  const frame = printFrame.value;
+  const sheet = frame?.contentDocument?.querySelector<HTMLElement>(".sheet");
+  if (!frame || !sheet) return;
+  const width = sheet.offsetWidth;
+  sheet.ownerDocument.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closePreview();
+  });
+  previewObserver?.disconnect();
+  previewObserver = new ResizeObserver(() => {
+    const scale = Math.min(1, frame.clientWidth / width);
+    sheet.ownerDocument.documentElement.style.setProperty("--preview-scale", String(scale));
+  });
+  previewObserver.observe(frame);
+  printReady.value = true;
+}
+function togglePreviewSize() {
+  actualSize.value = !actualSize.value;
+  printFrame.value?.contentDocument?.documentElement.classList.toggle("actual-size", actualSize.value);
+}
+function closePreview() {
+  previewObserver?.disconnect();
+  printDocument.value = "";
 }
 function observeViewport() {
   resizeObserver?.disconnect();
@@ -294,6 +322,7 @@ onMounted(() => {
   document.addEventListener("keydown", fullscreenKeydown);
 });
 onBeforeUnmount(() => {
+  previewObserver?.disconnect();
   resizeObserver?.disconnect();
   document.removeEventListener("fullscreenchange", syncFullscreen);
   document.removeEventListener("keydown", fullscreenKeydown);
@@ -553,5 +582,34 @@ function dragEnd() {
         </button>
       </div>
     </footer>
+    <AppDialog
+      v-if="printDocument"
+      :title="t('Imprimer ou enregistrer en PDF')"
+      @close="closePreview"
+    >
+      <iframe
+        ref="printFrame"
+        class="tree-print-preview"
+        :title="t('Aperçu de l’arbre')"
+        :srcdoc="printDocument"
+        tabindex="-1"
+        @load="preparePreview"
+      />
+      <div class="dialog-actions">
+        <button type="button" class="btn secondary" :disabled="!printReady" @click="togglePreviewSize">
+          <Minus v-if="actualSize" :size="16" />
+          <Plus v-else :size="16" />
+          {{ t(actualSize ? "Ajuster" : "Agrandir") }}
+        </button>
+        <button
+          type="button"
+          class="btn primary"
+          :disabled="!printReady"
+          @click="printFrame?.contentWindow?.print()"
+        >
+          <Printer :size="17" />{{ t("Imprimer en PDF") }}
+        </button>
+      </div>
+    </AppDialog>
   </section>
 </template>

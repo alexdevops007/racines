@@ -78,6 +78,7 @@ export const familySchema = z
     rootPersonId: z.union([id, z.literal("")]).optional(),
     isPublic: z.boolean().optional(),
     publicSlug: slug.optional(),
+    publicPersonIds: z.array(id).max(10000).optional(),
   })
   .strict();
 export const platformFamilySchema = z

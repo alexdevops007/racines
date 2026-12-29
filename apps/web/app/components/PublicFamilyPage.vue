@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { ArrowLeft, Leaf, LoaderCircle, LockKeyhole, Sprout } from "lucide-vue-next";
-import { layoutTree, personName } from "@racines/domain";
+import { layoutTree, personName, type publicTree } from "@racines/domain";
+import FamilyTree from "./FamilyTree.vue";
+import PersonFinder from "./PersonFinder.vue";
 
-const props = defineProps<{ slug: string }>();
+const props = defineProps<{
+  data: ReturnType<typeof publicTree>;
+  error: string;
+  demo: boolean;
+}>();
+defineEmits<{ retry: [] }>();
 const { localePath, t } = useAppLocale();
-const config = useRuntimeConfig();
-const apiBase = String(config.public.apiBase || "/api").replace(/\/$/, "");
-const data = shallowRef<any>(null);
-const error = ref("");
+const data = toRef(props, "data");
 const selectedId = ref("");
 const search = ref("");
 const finderPersonIds = ref<string[] | null>(null);
@@ -30,17 +34,9 @@ function showLineage(id: string) {
   finderPersonIds.value = null;
 }
 
-onMounted(async () => {
-  try {
-    data.value = await $fetch(
-      `${apiBase}/public/families/${encodeURIComponent(props.slug)}`,
-    );
-    document.title = `${data.value.family.name} — RACINES`;
-  } catch (reason: any) {
-    error.value =
-      reason?.data?.error?.message || "Cet arbre public est introuvable.";
-  }
-});
+useHead(() => ({
+  title: data.value ? `${data.value.family.name} — RACINES` : t("Arbre généalogique public"),
+}));
 </script>
 
 <template>
@@ -56,13 +52,16 @@ onMounted(async () => {
       </div>
     </header>
     <main v-if="data" class="public-main">
+      <div v-if="demo" class="demo-bar">{{ t("Démonstration · personnes fictives") }}</div>
       <section class="public-intro">
         <span class="eyebrow">{{ t("UNE HISTOIRE À TRANSMETTRE") }}</span>
         <h1>{{ data.family.name }}</h1>
         <p>{{ data.family.description || t("Découvrez les générations et les liens de cette famille.") }}</p>
         <span class="public-safety"><LockKeyhole :size="14" />{{ t("Seules les fiches choisies par la famille sont visibles.") }}</span>
       </section>
-      <LazyPersonFinder
+      <p v-if="!data.persons.length" class="empty-state">{{ t("Aucune fiche publiée pour le moment.") }}</p>
+      <template v-else>
+      <PersonFinder
         :full-graph="fullGraph"
         v-model="search"
         class="public-person-finder"
@@ -76,7 +75,7 @@ onMounted(async () => {
         @select="selectedId = $event"
         @lineage="showLineage"
       />
-      <LazyFamilyTree
+      <FamilyTree
         :full-graph="fullGraph"
         :family-name="data.family.name"
         :persons="data.persons"
@@ -97,10 +96,14 @@ onMounted(async () => {
         <button class="btn primary small-btn" @click="showLineage(selectedPerson.id)">{{ t("Voir sa lignée") }}</button>
         <button class="icon-btn" :aria-label="t('Fermer')" @click="selectedId = ''">×</button>
       </aside>
+      </template>
     </main>
     <main v-else class="public-loading">
       <template v-if="error">
-        <h1>{{ t("Arbre indisponible") }}</h1><p>{{ t(error) }}</p><a class="btn primary" :href="localePath('/')">{{ t("Retour à RACINES") }}</a>
+        <h1>{{ t("Arbre indisponible") }}</h1>
+        <p>{{ t(error) }}</p>
+        <button class="btn primary" @click="$emit('retry')">{{ t("Réessayer") }}</button>
+        <a class="btn secondary" :href="localePath('/')">{{ t("Retour à RACINES") }}</a>
       </template>
       <template v-else><LoaderCircle class="spin" :size="28" /><p>{{ t("Chargement de l’arbre…") }}</p></template>
     </main>

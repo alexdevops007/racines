@@ -78,11 +78,7 @@ function printStyles() {
     :root { color-scheme: light; font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #29223a; background: #eeeaf3; }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; }
-    body { padding: 72px 0 28px; background: #eeeaf3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .print-toolbar { position: fixed; z-index: 20; inset: 0 0 auto; min-height: 56px; padding: 10px 24px; display: flex; align-items: center; justify-content: center; gap: 12px; background: #282139; color: #f8f4ff; box-shadow: 0 8px 28px rgb(35 27 49 / .18); }
-    .print-toolbar strong { margin-right: 12px; font-size: 14px; font-weight: 600; }
-    .print-toolbar button { min-height: 36px; padding: 8px 15px; border: 1px solid rgb(255 255 255 / .24); border-radius: 9px; color: inherit; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
-    .print-toolbar .primary { border-color: #8060c3; background: #7652b8; }
+    body { padding: 16px 0; background: #eeeaf3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .sheet { width: 297mm; height: 210mm; margin: 0 auto 22px; padding: 8mm 9mm; display: grid; grid-template-rows: auto 1fr auto; gap: 2.5mm; overflow: hidden; background: #fff; box-shadow: 0 18px 55px rgb(38 27 53 / .15); break-after: page; page-break-after: always; }
     .sheet:last-child { break-after: auto; page-break-after: auto; }
     .sheet-header { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #e9e2f0; padding-bottom: 10px; }
@@ -120,19 +116,24 @@ function printStyles() {
     .legend i { width: 16px; height: 2px; display: inline-block; background: #cbbbdc; }
     .legend .union { background: #c99798; }
     .vector-note { color: #b1a3bc; }
+    @media screen {
+      .sheet { zoom: var(--preview-scale, 1); }
+      .actual-size .sheet { zoom: 1; }
+    }
     @page { size: A4 landscape; margin: 0; }
     @media print {
       html, body { width: 297mm; background: #fff; }
       body { padding: 0; }
-      .print-toolbar { display: none !important; }
       .sheet { margin: 0; box-shadow: none; }
+      .tree-area { background-image: none; }
+      .person-node, .person-node.root { box-shadow: none; }
     }
   `;
 }
 
-export function printFamilyTree(options: PrintTreeOptions) {
+export function buildPrintDocument(options: PrintTreeOptions) {
   const { translate: t } = options;
-  if (!options.nodes.length) return false;
+  if (!options.nodes.length) return "";
   const personById = new Map(
     options.persons.map((person) => [person.id, person]),
   );
@@ -207,22 +208,8 @@ export function printFamilyTree(options: PrintTreeOptions) {
     )
     .join("");
 
-  const printWindow = window.open("", "_blank", "width=1280,height=900");
-  if (!printWindow) return false;
   const documentTitle = `${options.familyName} — ${t("Arbre généalogique")}`;
-  printWindow.document.open();
-  printWindow.document.write(`<!doctype html><html lang="${escapeHtml(options.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(documentTitle)}</title><style>${printStyles()}</style></head><body>
-    <div class="print-toolbar"><strong>${escapeHtml(t("Imprimer ou enregistrer en PDF"))}</strong><button id="print-tree" class="primary" type="button">${escapeHtml(t("Imprimer en PDF"))}</button><button id="close-print" type="button">${escapeHtml(t("Fermer"))}</button></div>
+  return `<!doctype html><html lang="${escapeHtml(options.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(documentTitle)}</title><style>${printStyles()}</style></head><body>
     ${sheets}
-  </body></html>`);
-  printWindow.document.close();
-  printWindow.opener = null;
-  printWindow.document
-    .getElementById("print-tree")
-    ?.addEventListener("click", () => printWindow.print());
-  printWindow.document
-    .getElementById("close-print")
-    ?.addEventListener("click", () => printWindow.close());
-  printWindow.focus();
-  return true;
+  </body></html>`;
 }

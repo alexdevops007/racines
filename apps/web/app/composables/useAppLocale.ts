@@ -174,6 +174,14 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "À définir": "To be defined",
     "Activer l’arbre public": "Enable the public tree",
     "Adresse publique": "Public address",
+    "Lien public": "Public link",
+    "Toute personne ayant le lien peut consulter les fiches sélectionnées sans compte.":
+      "Anyone with the link can view the selected records without an account.",
+    "Personnes visibles": "Visible people",
+    "Sélectionnez au moins une personne pour publier l’arbre.": "Select at least one person to publish the tree.",
+    "Désactiver le lien": "Disable the link",
+    "Publier l’arbre": "Publish the tree",
+    "Aucune fiche publiée pour le moment.": "No records have been published yet.",
     "Adresse e-mail de votre proche": "Your relative’s email address",
     "Son rôle dans cet espace": "Their role in this space",
     "Créer l’invitation": "Create invitation",
@@ -186,6 +194,8 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Une fiche a été mise à jour": "A profile was updated",
     "Une fiche a été supprimée": "A profile was deleted",
     "Un lien de filiation a été ajouté": "A parent-child link was added",
+    "Un lien de filiation a été modifié": "A parent-child link was updated",
+    "Une union a été modifiée": "A partnership was updated",
     "Une union a été enregistrée": "A partnership was recorded",
     "Un récit a été ajouté": "A story was added",
     "Un récit a été mis à jour": "A story was updated",
@@ -223,8 +233,9 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Imprimer en PDF": "Print PDF",
     "Imprimer l’arbre en PDF": "Print the tree to PDF",
     "Imprimer ou enregistrer en PDF": "Print or save as PDF",
-    "La fenêtre d’impression a été bloquée. Autorisez les fenêtres surgissantes puis réessayez.":
-      "The print window was blocked. Allow pop-ups and try again.",
+    "Aperçu de l’arbre": "Tree preview",
+    Agrandir: "Zoom in",
+    Ajuster: "Fit",
     "Feuille {current} sur {total}": "Sheet {current} of {total}",
     "Colonne {column}/{columns} · rangée {row}/{rows}":
       "Column {column}/{columns} · row {row}/{rows}",
@@ -398,6 +409,10 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Le décès doit être postérieur à la naissance.": "Death must occur after birth.",
     "Le lien a été supprimé.": "The relationship was deleted.",
     "Le lien familial a été ajouté.": "The family relationship was added.",
+    "Le lien familial a été modifié.": "The family relationship was updated.",
+    "Lien familial": "Family relationship",
+    "Modifier le lien familial": "Edit family relationship",
+    "Modifier le lien avec {name}": "Edit relationship with {name}",
     "Le prénom est obligatoire.": "First name is required.",
     "Le récit a été supprimé.": "The story was deleted.",
     "Les droits du membre ont été mis à jour.": "The member’s permissions were updated.",
@@ -517,8 +532,9 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
       "The record was created, but the relationship could not be added. Add it from the record.",
     "La fiche et ses liens familiaux seront supprimés. Les autres personnes resteront dans l’arbre.":
       "The record and its family relationships will be deleted. Other people will remain in the tree.",
-    "La page publique contient uniquement les personnes cochées comme visibles et leurs liens communs.":
-      "The public page contains only people marked as visible and the relationships between them.",
+    "La page publique affiche le nom et la description de la famille, les personnes sélectionnées et les liens entre elles.":
+      "The public page shows the family name and description, the selected people and their relationships.",
+    "La description de la famille est également visible.": "The family description is also visible.",
     "Le lien avec ce parent sera ajouté à la création.":
       "The relationship with this parent will be added when the record is created.",
     "Le lien réel est personnel, à usage unique, et expire le":
@@ -711,6 +727,14 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Personne à l’origine de l’arbre": "Moto ya ebandeli ya nzete",
     "À définir": "Esengeli koponama",
     "Activer l’arbre public": "Fungola nzete ya bato nyonso",
+    "Lien public": "Lien ya bato nyonso",
+    "Toute personne ayant le lien peut consulter les fiches sélectionnées sans compte.":
+      "Moto nyonso oyo azali na lien akoki kotala bafishi oyo eponami, ata azali na compte te.",
+    "Personnes visibles": "Bato oyo bakomonana",
+    "Sélectionnez au moins une personne pour publier l’arbre.": "Pona ata moto moko mpo na kolakisa nzete na bato nyonso.",
+    "Désactiver le lien": "Kanga lien",
+    "Publier l’arbre": "Lakisa nzete na bato nyonso",
+    "Aucune fiche publiée pour le moment.": "Fishi moko te ebimisami naino.",
     "Adresse publique": "Adresi ya bato nyonso",
     "Adresse e-mail de votre proche": "E-mail ya ndeko na bino",
     "Son rôle dans cet espace": "Mokumba na ye na esika oyo",
@@ -723,6 +747,8 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Une fiche a été mise à jour": "Fisi ya moto ebongisami",
     "Une fiche a été supprimée": "Fisi ya moto elongolami",
     "Un lien de filiation a été ajouté": "Bokangani ya moboti ná mwana ebakisami",
+    "Un lien de filiation a été modifié": "Bokangani ya moboti ná mwana ebongisami",
+    "Une union a été modifiée": "Boyokani ebongisami",
     "Une union a été enregistrée": "Boyokani ebombami",
     "Un récit a été ajouté": "Lisolo ebakisami",
     "Un récit a été mis à jour": "Lisolo ebongisami",
@@ -760,8 +786,9 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Imprimer en PDF": "Bimisa na PDF",
     "Imprimer l’arbre en PDF": "Bimisa nzete na PDF",
     "Imprimer ou enregistrer en PDF": "Bimisa to bomba lokola PDF",
-    "La fenêtre d’impression a été bloquée. Autorisez les fenêtres surgissantes puis réessayez.":
-      "Lininisa ya kobimisa ekangami. Pesa ndingisa na bafɛnɛtrɛ ya sika mpe meka lisusu.",
+    "Aperçu de l’arbre": "Emoniseli ya nzete",
+    Agrandir: "Kómisa monene",
+    Ajuster: "Bongisa na écran",
     "Feuille {current} sur {total}": "Lokasa {current} na {total}",
     "Colonne {column}/{columns} · rangée {row}/{rows}":
       "Likonzí {column}/{columns} · molɔngɔ {row}/{rows}",
@@ -923,6 +950,10 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
     "Le décès doit être postérieur à la naissance.": "Liwa esengeli kozala nsima ya mbotama.",
     "Le lien a été supprimé.": "Boyokani elongolami.",
     "Le lien familial a été ajouté.": "Boyokani ya libota ebakisami.",
+    "Le lien familial a été modifié.": "Boyokani ya libota ebongisami.",
+    "Lien familial": "Boyokani ya libota",
+    "Modifier le lien familial": "Bongisa boyokani ya libota",
+    "Modifier le lien avec {name}": "Bongisa boyokani ná {name}",
     "Le prénom est obligatoire.": "Nkombo esengeli.",
     "Le récit a été supprimé.": "Lisolo elongolami.",
     "Les droits du membre ont été mis à jour.": "Makoki ya moto ebongisami.",
@@ -1038,8 +1069,9 @@ const translations: Record<Exclude<AppLocale, "fr">, Record<string, string>> = {
       "Fishi esalemi, kasi boyokani ebakisami te. Bakisa yango na fishi.",
     "La fiche et ses liens familiaux seront supprimés. Les autres personnes resteront dans l’arbre.":
       "Fishi mpe boyokani na yango ekolongolama. Bato mosusu bakotikala na nzete.",
-    "La page publique contient uniquement les personnes cochées comme visibles et leurs liens communs.":
-      "Lokasa ya bato nyonso ezali kaka na bato oyo eponami mpe boyokani na bango.",
+    "La page publique affiche le nom et la description de la famille, les personnes sélectionnées et les liens entre elles.":
+      "Lokasa ya bato nyonso elakisi nkombo mpe ndimbola ya libota, bato oyo baponami mpe boyokani na bango.",
+    "La description de la famille est également visible.": "Ndimbola ya libota mpe ezali komonana.",
     "Le lien avec ce parent sera ajouté à la création.":
       "Boyokani na moboti oyo ekobakisama tango fishi ekosalema.",
     "Le lien réel est personnel, à usage unique, et expire le":

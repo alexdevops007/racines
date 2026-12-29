@@ -104,6 +104,24 @@ if (import.meta.client) {
       publicSlug.value = "invalid";
     }
 }
+const publicData = shallowRef<Awaited<ReturnType<typeof app.loadPublicTree>>>(null);
+const publicError = ref("");
+async function loadPublicPage() {
+  publicError.value = "";
+  try {
+    publicData.value = await app.loadPublicTree(publicSlug.value);
+    if (!publicData.value) publicError.value = "Cet arbre public est introuvable.";
+  } catch (reason: any) {
+    publicError.value = reason.response?.status === 404
+      ? "Cet arbre public est introuvable."
+      : "La connexion est momentanément indisponible. Réessayez.";
+  }
+}
+// Start the data request while Nuxt loads the page and the tree components.
+if (import.meta.client) {
+  if (publicSlug.value) void loadPublicPage();
+  else void app.init();
+}
 const search = ref("");
 const finderPersonIds = ref<string[] | null>(null);
 const lineagePersonId = ref("");
@@ -334,15 +352,18 @@ function openModal(name: string, data?: any) {
     };
     editId.value = data?.id || "";
   }
-  if (name === "relation")
+  if (name === "relation") {
     form.value = {
-      type: "parent",
-      personId: "",
-      kind: "biological",
-      status: "married",
-      startDate: "",
-      endDate: "",
+      type: data?.type || "parent",
+      personId: data?.person.id || "",
+      partnerIds: data?.union?.partnerIds,
+      kind: data?.link?.kind || "biological",
+      status: data?.union?.status || "married",
+      startDate: data?.union?.startDate || "",
+      endDate: data?.union?.endDate || "",
     };
+    editId.value = data?.link?.id || data?.union?.id || "";
+  }
   if (name === "story") {
     form.value = {
       title: "",
@@ -414,7 +435,7 @@ async function submitPerson() {
     const p = await app.savePerson(form.value, editId.value || undefined);
     if (pendingChildParent.value) {
       try {
-        await app.addLink({
+        await app.saveRelation("parent-link", {
           parentId: pendingChildParent.value,
           childId: p.id,
           kind: "biological",
@@ -435,23 +456,26 @@ async function submitPerson() {
 }
 async function submitRelation() {
   await perform(async () => {
-    if (!form.value.personId)
+    const { type, personId, kind, partnerIds, status, startDate, endDate } = form.value;
+    if (!personId)
       throw new Error(t("Choisissez une personne à relier."));
-    if (form.value.type === "union")
-      await app.addUnion({
-        partnerIds: [selectedId.value, form.value.personId],
-        status: form.value.status,
-        startDate: form.value.startDate,
-        endDate: form.value.endDate,
-      });
-    else
-      await app.addLink({
-        parentId:
-          form.value.type === "parent" ? form.value.personId : selectedId.value,
-        childId:
-          form.value.type === "parent" ? selectedId.value : form.value.personId,
-        kind: form.value.kind,
-      });
+    const id = editId.value || undefined;
+    if (type === "union") {
+      await app.saveRelation("union", {
+        partnerIds: partnerIds?.[1] === selectedId.value
+          ? [personId, selectedId.value]
+          : [selectedId.value, personId],
+        status,
+        startDate,
+        endDate,
+      }, id);
+      return;
+    }
+    await app.saveRelation("parent-link", {
+      parentId: type === "parent" ? personId : selectedId.value,
+      childId: type === "parent" ? selectedId.value : personId,
+      kind,
+    }, id);
   });
 }
 async function submitStory() {
@@ -552,16 +576,15 @@ async function onLogin() {
     busy.value = false;
   }
 }
+const dateFormatter = computed(() => new Intl.DateTimeFormat(intlLocale.value, {
+  year: "numeric", month: "long", day: "numeric",
+}));
 function dateLabel(date: string) {
   if (!date) return t("Une date à raconter");
   const d = new Date(date.length === 10 ? date + "T12:00:00" : date);
   return Number.isNaN(d.getTime())
     ? t("Une date à raconter")
-    : new Intl.DateTimeFormat(intlLocale.value, {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      }).format(d);
+    : dateFormatter.value.format(d);
 }
 function eventLabel(action: string) {
   const map: Record<string, string> = {
@@ -569,8 +592,10 @@ function eventLabel(action: string) {
     "person.updated": "Une fiche a été mise à jour",
     "person.deleted": "Une fiche a été supprimée",
     "parent-link.created": "Un lien de filiation a été ajouté",
+    "parent-link.updated": "Un lien de filiation a été modifié",
     "parent.created": "Un lien de filiation a été ajouté",
     "union.created": "Une union a été enregistrée",
+    "union.updated": "Une union a été modifiée",
     "story.created": "Un récit a été ajouté",
     "story.updated": "Un récit a été mis à jour",
     "media.created": "Une photo a été ajoutée",
@@ -592,19 +617,24 @@ function searchShortcut(event: KeyboardEvent) {
   }
 }
 onBeforeUnmount(() => document.removeEventListener("keydown", searchShortcut));
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener("popstate", initializeLocale);
   if (publicSlug.value) return;
   document.addEventListener("keydown", searchShortcut);
   invitationToken.value =
     new URLSearchParams(window.location.search).get("invitation") || "";
-  await app.init();
 });
 onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
 </script>
 
 <template>
-  <LazyPublicFamilyPage v-if="publicSlug" :slug="publicSlug" />
+  <LazyPublicFamilyPage
+    v-if="publicSlug"
+    :data="publicData"
+    :error="publicError"
+    :demo="demo"
+    @retry="loadPublicPage"
+  />
   <div v-else-if="!sessionReady" class="boot-screen">
     <span class="brand-symbol"><Leaf :size="30" /></span><strong>RACINES</strong
     ><LoaderCircle :size="23" class="spin" />
@@ -943,7 +973,11 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
                 <Heart :size="18" /><strong>{{ unions.length }}</strong
                 ><span>{{ t("unions") }}</span>
               </div>
-              <span class="summary-spacer" /><button
+              <span class="summary-spacer" />
+              <button v-if="canAdmin" class="text-action public-link-action" @click="openModal('share')">
+                <Link2 :size="16" />{{ t("Lien public") }}
+              </button>
+              <button
                 v-if="canAdmin"
                 class="text-action"
                 @click="openModal('family')"
@@ -1348,9 +1382,14 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
                     </dd>
                   </div>
                 </dl>
-                <button class="btn secondary" @click="openModal('family')">
-                  <Settings2 :size="16" />{{ t("Personnaliser l’espace") }}
-                </button>
+                <div class="share-buttons">
+                  <button class="btn primary public-link-action" @click="openModal('share')">
+                    <Link2 :size="16" />{{ t("Lien public") }}
+                  </button>
+                  <button class="btn secondary" @click="openModal('family')">
+                    <Settings2 :size="16" />{{ t("Personnaliser l’espace") }}
+                  </button>
+                </div>
               </article>
               <article class="settings-card role-explainer">
                 <div class="section-title">
@@ -1503,6 +1542,14 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
     </div></Transition
   >
 
+  <LazyPublicTreeShare
+    v-if="modal === 'share' && family && canAdmin"
+    :family="family"
+    :persons="persons"
+    :demo="demo"
+    :save="app.saveFamily"
+    @close="closeModal"
+  />
   <AppDialog
     v-if="detailOpen && selectedPerson && !modal"
     :title="t('Un membre de notre famille')"
@@ -1588,6 +1635,14 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
         ><button
           v-if="canEdit"
           class="icon-btn"
+          :aria-label="t('Modifier le lien avec {name}', { name: personName(item.person) })"
+          :title="t('Modifier le lien familial')"
+          @click="openModal('relation', { ...item, type: 'parent' })"
+        >
+          <Pencil :size="16" />
+        </button><button
+          v-if="canEdit"
+          class="icon-btn"
           :aria-label="t('Supprimer ce lien de parenté')"
           @click="
             openModal('confirm', {
@@ -1631,6 +1686,14 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
         ><button
           v-if="canEdit"
           class="icon-btn"
+          :aria-label="t('Modifier le lien avec {name}', { name: personName(item.person) })"
+          :title="t('Modifier le lien familial')"
+          @click="openModal('relation', { ...item, type: 'union' })"
+        >
+          <Pencil :size="16" />
+        </button><button
+          v-if="canEdit"
+          class="icon-btn"
           :aria-label="t('Supprimer cette union')"
           @click="
             openModal('confirm', {
@@ -1672,6 +1735,14 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
             ><small>{{ relationNames[item.link.kind] }}</small></span
           ></button
         ><button
+          v-if="canEdit"
+          class="icon-btn"
+          :aria-label="t('Modifier le lien avec {name}', { name: personName(item.person) })"
+          :title="t('Modifier le lien familial')"
+          @click="openModal('relation', { ...item, type: 'child' })"
+        >
+          <Pencil :size="16" />
+        </button><button
           v-if="canEdit"
           class="icon-btn"
           :aria-label="t('Supprimer ce lien de parenté')"
@@ -1800,19 +1871,19 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
   >
   <AppDialog
     v-if="modal === 'relation'"
-    :title="t('Tisser un lien familial')"
+    :title="t(editId ? 'Modifier le lien familial' : 'Tisser un lien familial')"
     :subtitle="t('Relier {name} à un membre de cet arbre.', { name: personName(selectedPerson) })"
     @close="closeModal"
     ><form @submit.prevent="submitRelation">
-      <label
-        >{{ t("Quel lien souhaitez-vous ajouter ?") }}<select v-model="form.type">
+      <label v-if="!editId || form.type !== 'union'"
+        >{{ t(editId ? "Lien familial" : "Quel lien souhaitez-vous ajouter ?") }}<select v-model="form.type">
           <option value="parent">
             {{ t("Un parent de") }} {{ selectedPerson?.firstName }}
           </option>
           <option value="child">
             {{ t("Un enfant de") }} {{ selectedPerson?.firstName }}
           </option>
-          <option value="union">{{ t("Une union / un mariage") }}</option>
+          <option v-if="!editId" value="union">{{ t("Une union / un mariage") }}</option>
         </select></label
       ><label
         >{{ t("Personne à relier") }}<select v-model="form.personId" required>
@@ -1866,7 +1937,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
         <button class="btn secondary" type="button" @click="closeModal">
           {{ t("Annuler") }}</button
         ><button class="btn primary" :disabled="busy">
-          <Link2 :size="16" />{{ t("Créer ce lien") }}
+          <Link2 :size="16" />{{ t(editId ? "Enregistrer les modifications" : "Créer ce lien") }}
         </button>
       </div>
     </form></AppDialog
@@ -2015,7 +2086,7 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
         <span
           ><strong>{{ t("Activer l’arbre public") }}</strong
           ><small
-            >{{ t("La page publique contient uniquement les personnes cochées comme visibles et leurs liens communs.") }}</small
+            >{{ t("La page publique affiche le nom et la description de la famille, les personnes sélectionnées et les liens entre elles.") }}</small
           ></span
         >
       </label>

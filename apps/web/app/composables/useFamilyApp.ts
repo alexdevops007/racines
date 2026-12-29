@@ -1,10 +1,11 @@
 import {
   createDemoData,
+  publicTree,
   validateParentLink,
   validateUnion,
   validatePersonDates,
 } from "@racines/domain";
-import type { Person, Union, ParentLink } from "@racines/domain";
+import type { Family, Person, Union, ParentLink } from "@racines/domain";
 
 type RecordData = Record<string, any>;
 const DEMO_KEY = "racines-demo-v2";
@@ -15,7 +16,7 @@ export function useFamilyApp() {
   const apiBase = String(config.public.apiBase || "/api").replace(/\/$/, "");
   const user = ref<RecordData | null>(null);
   const csrfToken = ref("");
-  const families = ref<RecordData[]>([]);
+  const families = ref<Family[]>([]);
   const platformFamilies = ref<RecordData[]>([]);
   const familyId = ref("");
   // These collections are replaced as complete API snapshots after reads/writes.
@@ -91,7 +92,7 @@ export function useFamilyApp() {
     } catch (e: any) {
       if (
         e?.response?.status === 401 &&
-        path !== "/auth/login" && path !== "/auth/accept-invitation" &&
+        !path.startsWith("/auth/") &&
         version === sessionVersion
       )
         clearSession();
@@ -136,13 +137,13 @@ export function useFamilyApp() {
     parentLinks.value = tree?.parentLinks || [];
     treeReady.value = Boolean(tree);
   }
-  async function loadWorkspace() {
+  async function loadWorkspace(initial?: RecordData) {
     const version = sessionVersion;
     const requestId = ++loadCounter;
     loading.value = true;
     error.value = "";
     try {
-      const response = await request("/workspace");
+      const response = initial?.families ? initial : await request("/workspace");
       if (version !== sessionVersion || requestId !== loadCounter) return;
       const nextId = response.families[0]?.id || "";
       if (
@@ -321,16 +322,30 @@ export function useFamilyApp() {
     }
   }
   watch(section, () => { void loadSection(); }, { flush: "sync" });
+  function restoreDemo() {
+    try {
+      const saved = sessionStorage.getItem(DEMO_KEY);
+      if (saved) demoData = JSON.parse(saved);
+    } catch {
+      demoData = createDemoData();
+    }
+  }
+  async function loadPublicTree(slug: string) {
+    if (demo) {
+      restoreDemo();
+      const published = demoData.families.find((item: any) => item.publicSlug === slug);
+      return publicTree(published, demoData);
+    }
+    return $fetch<ReturnType<typeof publicTree>>(
+      `${apiBase}/public/families/${encodeURIComponent(slug)}`,
+      { credentials: "omit" },
+    );
+  }
   async function init() {
     loading.value = true;
     try {
       if (demo) {
-        try {
-          const saved = sessionStorage.getItem(DEMO_KEY);
-          if (saved) demoData = JSON.parse(saved);
-        } catch {
-          demoData = createDemoData();
-        }
+        restoreDemo();
         user.value =
           demoData.users.find((u: any) => u.isPlatformAdmin) ||
           demoData.users[0];
@@ -351,22 +366,22 @@ export function useFamilyApp() {
     }
   }
   async function login(email: string, password: string) {
-    await request("/auth/login", "POST", { email, password });
+    const session = await request("/auth/login?workspace=1", "POST", { email, password });
     sessionVersion++;
-    await loadWorkspace();
+    await loadWorkspace(session);
   }
   async function acceptInvitation(
     token: string,
     name: string,
     password: string,
   ) {
-    await request("/auth/accept-invitation", "POST", {
+    const session = await request("/auth/accept-invitation?workspace=1", "POST", {
       token,
       name,
       password,
     });
     sessionVersion++;
-    await loadWorkspace();
+    await loadWorkspace(session);
   }
   async function logout() {
     if (!demo) await request("/auth/logout", "POST", {});
@@ -511,51 +526,40 @@ export function useFamilyApp() {
     await loadFamily();
     notify(t("La fiche et ses liens ont été supprimés."));
   }
-  async function addLink(values: RecordData) {
+  async function saveRelation(
+    kind: "parent-link" | "union",
+    values: RecordData,
+    id?: string,
+  ) {
     checkEdit();
+    const isUnion = kind === "union";
+    const activeId = familyId.value;
     if (demo) {
-      const record: any = {
-        id: crypto.randomUUID(),
-        familyId: familyId.value,
-        ...values,
-      };
-      validateParentLink(
-        {
-          persons: demoData.persons,
-          parentLinks: demoData.parentLinks,
-          unions: demoData.unions,
-        },
-        record,
+      const records = isUnion ? demoData.unions : demoData.parentLinks;
+      const existing = records.find(
+        (item: ParentLink | Union) => item.familyId === activeId && item.id === id,
       );
-      demoData.parentLinks.push(record);
-      demoEvent("parent-link.created");
-      persistDemo();
-    } else await request(`${familyPath()}/parent-links`, "POST", values);
-    await loadFamily();
-    notify(t("Le lien familial a été ajouté."));
-  }
-  async function addUnion(values: RecordData) {
-    checkEdit();
-    if (demo) {
-      const record: any = {
-        id: crypto.randomUUID(),
-        familyId: familyId.value,
+      if (id && !existing) throw new Error(t("Cet élément est introuvable ou inaccessible."));
+      const record = {
+        ...existing,
         ...values,
+        id: id || crypto.randomUUID(),
+        familyId: activeId,
       };
-      validateUnion(
-        {
-          persons: demoData.persons,
-          parentLinks: demoData.parentLinks,
-          unions: demoData.unions,
-        },
-        record,
-      );
-      demoData.unions.push(record);
-      demoEvent("union.created");
+      if (isUnion) validateUnion(demoData, record);
+      else validateParentLink(demoData, record);
+      if (existing) Object.assign(existing, record);
+      else records.push(record);
+      demoEvent(`${kind}.${id ? "updated" : "created"}`);
       persistDemo();
-    } else await request(`${familyPath()}/unions`, "POST", values);
+    } else {
+      const path = `${familyPath()}/${isUnion ? "unions" : "parent-links"}`;
+      await request(id ? `${path}/${encodeURIComponent(id)}` : path, id ? "PATCH" : "POST", values);
+    }
+    if (activeId !== familyId.value) return;
     await loadFamily();
-    notify(t("L’union a été enregistrée."));
+    if (id) notify(t("Le lien familial a été modifié."));
+    else notify(t(isUnion ? "L’union a été enregistrée." : "Le lien familial a été ajouté."));
   }
   async function removeRelation(kind: string, id: string) {
     checkEdit();
@@ -696,14 +700,35 @@ export function useFamilyApp() {
   async function saveFamily(values: RecordData) {
     checkEdit(true);
     if (demo) {
+      const { publicPersonIds, ...fields } = values;
+      if (publicPersonIds) {
+        const selected = new Set(publicPersonIds);
+        for (const person of demoData.persons) {
+          if (person.familyId === familyId.value) person.isPublic = selected.has(person.id);
+        }
+      }
       Object.assign(
         demoData.families.find((f: any) => f.id === familyId.value),
-        values,
+        fields,
       );
       demoEvent("family.updated");
       persistDemo();
-    } else await request(familyPath(), "PATCH", values);
-    await loadFamilies();
+      await loadFamilies();
+    } else {
+      const version = sessionVersion;
+      const { family: updated } = await request(familyPath(), "PATCH", values);
+      if (version !== sessionVersion || updated.id !== familyId.value) return;
+      families.value = families.value.map(item =>
+        item.id === updated.id ? { ...item, ...updated } : item,
+      );
+      if (values.publicPersonIds) {
+        const selected = new Set(values.publicPersonIds);
+        persons.value = persons.value.map(person => ({
+          ...person, isPublic: selected.has(person.id),
+        }));
+      }
+      if (section.value === "admin") await loadSection();
+    }
     notify(t("Votre espace familial a été mis à jour."));
   }
   async function createPlatformFamily(name: string, adminEmail: string) {
@@ -897,6 +922,7 @@ export function useFamilyApp() {
     canEdit,
     canAdmin,
     init,
+    loadPublicTree,
     login,
     logout,
     acceptInvitation,
@@ -905,8 +931,7 @@ export function useFamilyApp() {
     resetDemo,
     savePerson,
     deletePerson,
-    addLink,
-    addUnion,
+    saveRelation,
     removeRelation,
     saveStory,
     deleteStory,

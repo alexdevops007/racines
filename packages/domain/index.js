@@ -100,6 +100,40 @@ export function lifeDates(person, locale = "fr") {
       : "Dates à renseigner";
 }
 
+/** Restrict both the public API and the local demo to the published fields. */
+export function publicTree(family, { persons, unions, parentLinks }) {
+  if (!family?.isPublic) return null;
+  const visible = persons
+    .filter(person => person.familyId === family.id && person.isPublic === true)
+    .map(person => ({
+      id: person.id,
+      familyId: person.familyId,
+      firstName: person.firstName,
+      lastName: person.lastName || "",
+      gender: person.gender || "unspecified",
+      birthDate: person.birthDate || "",
+      deathDate: person.deathDate || "",
+    }));
+  const ids = new Set(visible.map(person => person.id));
+  return {
+    family: {
+      name: family.name,
+      description: family.description || "",
+      publicSlug: family.publicSlug,
+      rootPersonId: ids.has(family.rootPersonId) ? family.rootPersonId : visible[0]?.id || "",
+    },
+    persons: visible,
+    unions: unions
+      .filter(union => union.familyId === family.id && union.partnerIds.every(id => ids.has(id)))
+      .map(({ id, familyId, partnerIds, status, startDate, endDate }) =>
+        ({ id, familyId, partnerIds, status, startDate, endDate })),
+    parentLinks: parentLinks
+      .filter(link => link.familyId === family.id && ids.has(link.parentId) && ids.has(link.childId))
+      .map(({ id, familyId, parentId, childId, kind }) =>
+        ({ id, familyId, parentId, childId, kind })),
+  };
+}
+
 /**
  * Counts genealogy records for one explicitly selected family only.
  * A death date is the current source of truth for the life-status split.

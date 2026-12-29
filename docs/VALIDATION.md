@@ -1,6 +1,6 @@
 # Validation de livraison — RACINES 0.1.0
 
-**Date du relevé : 28 décembre 2026**
+**Date du relevé : 29 décembre 2026**
 
 Le domaine généalogique, les routes Express avec leur contrôle d’accès, le contrôle TypeScript et la compilation du frontend ont été vérifiés. Les services MongoDB, Atlas et R2 réels nécessitent encore une recette dans l’environnement de déploiement.
 
@@ -9,7 +9,7 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 | Contrôle | Résultat | Ce que le résultat établit |
 | --- | --- | --- |
 | `npm test` | **23/23 réussis** | 18 contrôles généalogiques, 3 contrôles de configuration MongoDB, 1 contrôle des URLs FR/EN/LN et 1 contrôle des deux configurations Vercel |
-| `RACINES_TEST_DB=memory npm run test:api` | **25/25 réussis** | Comportement des routes de la vraie application Express via Supertest, avec base et stockage de test en mémoire, dont démarrage groupé et miniatures privées |
+| `RACINES_TEST_DB=memory npm run test:api` | **29/29 réussis** | Routes Express via Supertest avec base et stockage de test en mémoire. Publication sélective, révocation, connexion groupée, correction des liens et miniatures privées |
 | `npm run typecheck` | Réussi | Compatibilité des types du frontend à l’état vérifié |
 | `npm run build:live` | Réussi | Génération du frontend en mode réel, sans exécution des services externes |
 | Simulation Vercel | Réussie localement | Installation et compilation depuis la racine et `apps/web` avec `VERCEL=1` et une variable `npm_config_cache_dir` injectée. Les deux sorties contiennent `index.html`, les ressources Nuxt et `demoMode:false`. |
@@ -26,7 +26,9 @@ Le domaine généalogique, les routes Express avec leur contrôle d’accès, le
 | Documentation de préproduction Render/Vercel | Réussie localement | Guide source converti en PDF de 12 pages (475 Ko, 16 liens), couverture inspectée ; syntaxe `vercel.json` et structure privée `.env.preprod` contrôlées séparément |
 | Navigation multilingue dans Chrome headless | Réussie | Français par défaut, bascules EN/LN, préfixes d’URL, attribut `lang`, persistance après rechargement et page publique LN directe ; sélecteur clavier sans débordement à 390 × 844 px |
 | Grand écran de l’arbre dans Chrome headless | Réussi | Activation clavier, panneau couvrant 1440 × 900 px, contrôle mobile 390 × 844 px, état accessible et sortie avec `Échap` |
-| Impression PDF de l’arbre dans Chrome headless | Réussie | Aperçu Kambala : 2 feuilles, 14 membres uniques, 0 carte tronquée, 0 image matricielle ; PDF `%PDF` de 314 873 octets et 2 pages ; activation clavier mobile vérifiée |
+| Impression PDF de l’arbre dans Chrome headless | Réussie | Aperçu intégré, 2 feuilles A4 paysage, 14 personnes distinctes, 0 carte tronquée, 0 image matricielle. PDF de 201 960 octets. Clavier mobile et ouverture depuis le grand écran testés. |
+| Partage et modification des liens | Réussis | Navigation à 390 × 844 px, publication de deux fiches et consultation sans compte en FR/EN/LN. Correction de la filiation et de l’union sur mobile. Révocation du lien sur ordinateur. |
+| Connexion et affichage des cartes | Réussis | Médiane de trois essais par version avec 150 ms de délai simulé par requête. Connexion de 386 à 237 ms et arbre public de 193 à 179 ms. Détail dans [RUNLOG.md](../RUNLOG.md). |
 | Optimisation de chargement | Réussie en simulation locale | Chromium, API Express en mémoire avec délai de 120 ms par requête et 14 cartes affichées : 7 appels contre 1, médiane de 418 ms contre 176 ms sur trois chargements. Navigation à 390 × 844 px au clavier, sans débordement ; récits/galerie/admin chargés à la demande. Arbre public et catalogue central : 1 appel chacun. Révocation suivie de l'effacement des données et d'une nouvelle vérification. |
 
 Le dernier ajustement du repère fondateur a été vérifié sur la dernière démonstration compilée : au zoom initial de 100 % en vue mobile, sa carte reste lisible.
@@ -53,7 +55,7 @@ Le calcul produit un arbre Kambala de **1 404 × 552 px** et un arbre Lukusa de 
 
 ## 3. Couverture et limites des tests API
 
-Les tests se trouvent dans [apps/api/test/security.test.js](../apps/api/test/security.test.js). Les **25 scénarios réussis** exercent notamment l’authentification, les cookies, la séparation entre administration centrale et tenants, la création d’une famille et de son premier administrateur, l’isolation des espaces, les rôles, le contrôle d’origine, le jeton CSRF, les invitations à usage unique, la révocation d’un accès, la publication filtrée, la déconnexion et le traitement de `X-Forwarded-For` par le proxy Nuxt local. Le nouveau scénario vérifie le démarrage `/api/workspace`, avec refus d'une deuxième famille et retrait des données après révocation. Le test média vérifie également la taille des miniatures, leur confidentialité, la compatibilité des anciens enregistrements et la suppression des deux objets.
+Les **29 scénarios réussis** couvrent l’authentification, les cookies, la séparation entre administration centrale et familles, la création d’une famille et de son premier administrateur, l’isolation des espaces, les rôles, le contrôle d’origine, le jeton CSRF, les invitations à usage unique, la révocation d’un accès, la publication filtrée, la déconnexion et le traitement de `X-Forwarded-For` par le proxy Nuxt local. Les tests du démarrage vérifient la réponse de `/api/workspace` et son équivalence avec celle de la connexion groupée. Les tests de modification contrôlent les filiations et les unions avant enregistrement. Le test média vérifie la taille des miniatures, leur confidentialité, la compatibilité des anciens enregistrements et la suppression des deux objets. [Tests API](../apps/api/test/security.test.js)
 
 Ils vérifient aussi le refus des références photo étrangères, la protection de la racine lors d’une suppression, les limites de filiation biologique, le décodage et la normalisation d’images, ainsi que l’exclusion des clés privées dans les réponses et exports. Un compte ordinaire ne peut pas élargir son accès à la seconde famille au moyen d’une invitation ou d’une adhésion supplémentaire.
 
@@ -95,7 +97,7 @@ La suite crée une base de test dédiée et la supprime à la fin. Elle doit êt
 | MongoDB Atlas de préproduction | URI `mongodb+srv` détectée et prise en compte par Compose ; connexion non validée car `<db_password>` reste à remplacer localement |
 | Cloudflare R2 | Téléversement et lecture sur un bucket réel non exécutés |
 | CI avec service MongoDB | Configurée ; non exécutée |
-| Render et Vercel | Guide et configuration locale préparés ; comptes, services, URL, proxy externe et déploiement réel non exécutés |
+| Render et Vercel | Vérification anonyme de la préproduction existante. La page, le chemin public et la santé de l’API répondent 200. Un arbre inexistant répond 404 via le proxy. Déploiement de la nouvelle version et vérification authentifiée en attente. |
 
 Les étapes de recette avec Atlas et R2 figurent dans [DEPLOIEMENT.md](DEPLOIEMENT.md).
 

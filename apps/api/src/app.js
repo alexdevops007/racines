@@ -6,7 +6,7 @@ import multer from "multer";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { validateParentLink, validateUnion } from "@racines/domain";
+import { publicTree, validateParentLink, validateUnion } from "@racines/domain";
 import { clean, familyRows, withFamilyLock } from "./db.js";
 import {
   COOKIE_NAME,
@@ -55,15 +55,6 @@ const slugify = (value) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 70) || "famille";
-const publicPerson = (person) => ({
-  id: person.id,
-  familyId: person.familyId,
-  firstName: person.firstName,
-  lastName: person.lastName || "",
-  gender: person.gender || "unspecified",
-  birthDate: person.birthDate || "",
-  deathDate: person.deathDate || "",
-});
 const graphValidation = (fn) => {
   try {
     fn();
@@ -187,40 +178,22 @@ export function createApp({
   app.get("/api/public/families/:slug", async (req, res) => {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(req.params.slug))
       throw notFound();
-    const family = await db.collection("families").findOne({
-      publicSlug: req.params.slug,
-      isPublic: true,
-    });
+    const family = await db.collection("families").findOne(
+      { publicSlug: req.params.slug, isPublic: true },
+      { projection: { id: 1, name: 1, description: 1, publicSlug: 1, rootPersonId: 1, isPublic: 1 } },
+    );
     if (!family) throw notFound();
     const [persons, unions, parentLinks] = await Promise.all([
       db.collection("persons")
-        .find({ familyId: family.id, isPublic: true })
+        .find(
+          { familyId: family.id, isPublic: true },
+          { projection: { id: 1, familyId: 1, firstName: 1, lastName: 1, gender: 1, birthDate: 1, deathDate: 1, isPublic: 1 } },
+        )
         .toArray(),
       db.collection("unions").find({ familyId: family.id }).toArray(),
       db.collection("parentLinks").find({ familyId: family.id }).toArray(),
     ]);
-    const visibleIds = new Set(persons.map((person) => person.id));
-    const rootPersonId = visibleIds.has(family.rootPersonId)
-      ? family.rootPersonId
-      : persons[0]?.id || "";
-    res.json({
-      family: {
-        name: family.name,
-        description: family.description || "",
-        publicSlug: family.publicSlug,
-        rootPersonId,
-      },
-      persons: persons.map(publicPerson),
-      unions: unions
-        .filter((union) => union.partnerIds.every((id) => visibleIds.has(id)))
-        .map(clean),
-      parentLinks: parentLinks
-        .filter(
-          (link) =>
-            visibleIds.has(link.parentId) && visibleIds.has(link.childId),
-        )
-        .map(clean),
-    });
+    res.json(publicTree(family, { persons, unions, parentLinks }));
   });
 
   app.post("/api/auth/login", authLimit, async (req, res) => {
@@ -245,7 +218,7 @@ export function createApp({
       await db
         .collection("sessions")
         .deleteOne({ tokenHash: digest(oldToken) });
-    res.json(await createSession(db, res, user, config));
+    await sendSession(req, res, user);
   });
 
   app.post("/api/auth/accept-invitation", authLimit, async (req, res) => {
@@ -341,7 +314,7 @@ export function createApp({
         resourceId: user.id,
         createdAt: now(),
       });
-    res.status(201).json(await createSession(db, res, user, config));
+    await sendSession(req, res.status(201), user);
   });
 
   app.use("/api", requireSession(db), csrfGuard);
@@ -490,19 +463,27 @@ export function createApp({
     });
   });
 
-  app.get("/api/workspace", async (req, res) => {
-    const session = { user: publicUser(req.user), csrfToken: req.session.csrfToken };
-    if (req.user.isPlatformAdmin) {
-      return res.json({
-        ...session, families: [], platformFamilies: await platformDirectory(), tree: null,
-      });
+  async function workspaceFor(user) {
+    if (user.isPlatformAdmin) {
+      return { families: [], platformFamilies: await platformDirectory(), tree: null };
     }
-    const access = await authorizedFamily(req.user);
-    res.json({
-      ...session,
+    const access = await authorizedFamily(user);
+    return {
       families: access ? [{ ...clean(access.record), role: access.role }] : [],
       platformFamilies: [],
       tree: access ? await graph(access.record.id) : null,
+    };
+  }
+  async function sendSession(req, res, user) {
+    const workspace = req.query.workspace === "1" ? await workspaceFor(user) : {};
+    const session = await createSession(db, res, user, config);
+    res.json({ ...session, ...workspace });
+  }
+  app.get("/api/workspace", async (req, res) => {
+    res.json({
+      user: publicUser(req.user),
+      csrfToken: req.session.csrfToken,
+      ...await workspaceFor(req.user),
     });
   });
 
@@ -575,8 +556,30 @@ export function createApp({
 
   family.patch("/", canAdmin, async (req, res) =>
     withFamilyLock(db, req.params.fid, async () => {
-      const data = familySchema.parse(req.body);
+      const { publicPersonIds, ...data } = familySchema.parse(req.body);
       if (data.rootPersonId) await record("persons", req, data.rootPersonId);
+      if (data.isPublic && !data.publicSlug && !req.family.publicSlug)
+        data.publicSlug = await uniquePublicSlug(data.name || req.family.name);
+      if (publicPersonIds) {
+        const familyId = req.params.fid;
+        const people = db.collection("persons");
+        const selection = new Set(publicPersonIds);
+        const current = await people.find(
+          { familyId }, { projection: { id: 1, isPublic: 1 } },
+        ).toArray();
+        const known = new Set(current.map(person => person.id));
+        if (publicPersonIds.some(id => !known.has(id))) throw notFound();
+        // Remove visibility before adding it, and only update changed records.
+        for (const isPublic of [false, true]) {
+          const changed = current.filter(person =>
+            selection.has(person.id) === isPublic && (person.isPublic === true) !== isPublic,
+          ).map(person => person.id);
+          if (changed.length) await people.updateMany(
+            { familyId, id: { $in: changed } },
+            { $set: { isPublic, updatedAt: now() } },
+          );
+        }
+      }
       await db
         .collection("families")
         .updateOne(
@@ -638,18 +641,20 @@ export function createApp({
       const next = { ...existing, ...input, updatedAt: now() };
       validateLifeDates(next);
       await checkPhoto(req, input.photoId);
-      const data = await graph(req.params.fid);
-      data.persons = data.persons.map((person) =>
-        person.id === next.id ? next : person,
-      );
-      for (const link of data.parentLinks.filter(
-        (link) => link.parentId === next.id || link.childId === next.id,
-      ))
-        graphValidation(() => validateParentLink(data, link));
-      for (const union of data.unions.filter((union) =>
-        union.partnerIds.includes(next.id),
-      ))
-        graphValidation(() => validateUnion(data, union));
+      if (next.birthDate !== existing.birthDate || next.deathDate !== existing.deathDate) {
+        const data = await graph(req.params.fid);
+        data.persons = data.persons.map((person) =>
+          person.id === next.id ? next : person,
+        );
+        for (const link of data.parentLinks.filter(
+          (link) => link.parentId === next.id || link.childId === next.id,
+        ))
+          graphValidation(() => validateParentLink(data, link));
+        for (const union of data.unions.filter((union) =>
+          union.partnerIds.includes(next.id),
+        ))
+          graphValidation(() => validateUnion(data, union));
+      }
       await db
         .collection("persons")
         .updateOne(
@@ -712,6 +717,25 @@ export function createApp({
       res.status(201).json({ parentLink: clean(parentLink) });
     }),
   );
+  family.patch("/parent-links/:id", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      const existing = await record("parentLinks", req);
+      const input = parentSchema.partial().parse(req.body);
+      const parentLink = { ...existing, ...input };
+      await Promise.all([
+        record("persons", req, parentLink.parentId),
+        record("persons", req, parentLink.childId),
+      ]);
+      const data = await graph(req.params.fid);
+      graphValidation(() => validateParentLink(data, parentLink));
+      await db.collection("parentLinks").updateOne(
+        { familyId: req.params.fid, id: existing.id },
+        { $set: input },
+      );
+      await audit(req, "parent-link.updated", "parentLink", existing.id);
+      res.json({ parentLink: clean(parentLink) });
+    }),
+  );
   family.delete("/parent-links/:id", canEdit, async (req, res) =>
     withFamilyLock(db, req.params.fid, async () => {
       await record("parentLinks", req);
@@ -744,6 +768,22 @@ export function createApp({
       await db.collection("unions").insertOne(union);
       await audit(req, "union.created", "union", union.id);
       res.status(201).json({ union: clean(union) });
+    }),
+  );
+  family.patch("/unions/:id", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      const existing = await record("unions", req);
+      const input = unionSchema.partial().parse(req.body);
+      const union = { ...existing, ...input };
+      await Promise.all(union.partnerIds.map(id => record("persons", req, id)));
+      const data = await graph(req.params.fid);
+      graphValidation(() => validateUnion(data, union));
+      await db.collection("unions").updateOne(
+        { familyId: req.params.fid, id: existing.id },
+        { $set: input },
+      );
+      await audit(req, "union.updated", "union", existing.id);
+      res.json({ union: clean(union) });
     }),
   );
   family.delete("/unions/:id", canEdit, async (req, res) =>
@@ -943,11 +983,12 @@ export function createApp({
         { projection: { id: 1, name: 1, email: 1 } },
       )
       .toArray();
+    const usersById = new Map(users.map(user => [user.id, user]));
     res.json({
       members: memberships.map((item) => ({
         ...item,
-        name: users.find((user) => user.id === item.userId)?.name || "Membre",
-        email: users.find((user) => user.id === item.userId)?.email || "",
+        name: usersById.get(item.userId)?.name || "Membre",
+        email: usersById.get(item.userId)?.email || "",
       })),
     });
   });

@@ -76,22 +76,21 @@ const activeFilterCount = computed(
 const active = computed(
   () => Boolean(query.value.trim()) || activeFilterCount.value > 0,
 );
+const searchablePeople = computed(() => props.persons.map(person => ({
+  person,
+  text: normalize([
+    personName(person), person.birthDate, person.deathDate,
+    person.birthPlace, person.location, person.occupation,
+  ].join(" ")),
+})));
 const filtered = computed(() => {
   if (!active.value) return props.persons;
   const needle = normalize(query.value.trim());
-  return [...props.persons]
+  const candidates = needle
+    ? searchablePeople.value.filter(entry => entry.text.includes(needle)).map(entry => entry.person)
+    : props.persons;
+  return candidates
     .filter((person) => {
-      const searchable = needle ? normalize(
-        [
-          personName(person),
-          person.birthDate,
-          person.deathDate,
-          person.birthPlace,
-          person.location,
-          person.occupation,
-        ].join(" "),
-      ) : "";
-      if (needle && !searchable.includes(needle)) return false;
       if (gender.value !== "all" && person.gender !== gender.value)
         return false;
       if (lifeStatus.value === "deceased" && !person.deathDate) return false;

@@ -141,6 +141,13 @@ export class GenealogyError extends Error {
 }
 export function createDemoData(): DemoData;
 export function personName(person?: Partial<Person> | null): string;
+export type PublicPerson = Pick<Person, "id" | "familyId" | "firstName" | "lastName" | "gender" | "birthDate" | "deathDate">;
+export function publicTree(family: Family | undefined, data: TreeData): {
+  family: Pick<Family, "name" | "description" | "publicSlug" | "rootPersonId">;
+  persons: PublicPerson[];
+  unions: Union[];
+  parentLinks: ParentLink[];
+} | null;
 export function getInitials(person?: Partial<Person> | null): string;
 export function lifeDates(
   person?: Partial<Person> | null,
@@ -166,5 +173,5 @@ export function validateUnion(
   data: TreeData,
   candidate: Omit<Union, "id"> & { id?: string },
 ): true;
-export function layoutTree(data?: Partial<TreeData>): TreeLayout;
+export function layoutTree(data?: Partial<Omit<TreeData, "persons">> & { persons?: PublicPerson[] }): TreeLayout;
 export function getGenerationCount(data: Partial<TreeData>): number;

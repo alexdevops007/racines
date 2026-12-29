@@ -11,13 +11,14 @@
 - Classement déterministe des enfants d’une fratrie de l’aîné au plus jeune selon leur propre naissance, indépendamment du partenaire, de son ascendance et des descendants de chaque enfant.
 - Statistiques de la famille dans « Les membres » : total, hommes, femmes, autres, vivants et décédés, avec genres non précisés séparés.
 - Mémoire familiale, galerie et photos protégées ; MongoDB local Docker, configuration Atlas/R2, URI Atlas respectée par Compose et diagnostic de connexion sans écriture.
-- Arbre public opt-in, limité aux personnes explicitement publiées et sans médias ni informations privées.
+- Arbre public sur activation de l’administrateur familial. Sélection des fiches, copie du lien complet, consultation sans compte et désactivation vérifiées avec des données fictives.
+- Correction des filiations et unions depuis la fiche d’un membre. Validation des références, des dates et des cycles par le serveur.
 - Proxy Nuxt local compatible avec le limiteur Express sans faire confiance à une adresse cliente déclarée ; saut Caddy explicite en déploiement.
 - Documentation, compilation, tests ciblés et aperçu Sites privé.
 - Guide source et PDF pour une préproduction Render/Vercel, réécriture API de même origine et génération locale sécurisée de `.env.preprod`.
 - Interface français/anglais/lingala avec français par défaut, routes `/fr`, `/en`, `/ln`, préférence navigateur persistante et données familiales inchangées au changement de langue.
 - Mode grand écran accessible pour l’arbre privé et public, avec plein écran natif si disponible, vue de secours et sortie par `Échap`.
-- Impression de l’arbre privé ou public en PDF vectoriel A4 paysage, pagination automatique, repères de feuilles et cartes jamais coupées.
+- Impression de l’arbre privé ou public depuis un aperçu intégré, avec zoom, pagination vectorielle A4 paysage et repères de feuilles.
 - Démarrage authentifié d'une seule requête, chargement par rubrique, placement partagé de l'arbre, miniatures privées et cache des ressources statiques versionnées. Benchmark local et contrôles d'isolation réussis.
 - Compilation statique Vercel depuis la racine ou `apps/web` avec `build:live`. Vérification des deux configurations, des scripts npm et du verrou de dépendances.
 
@@ -27,7 +28,7 @@ Remplacer les exemples avec les noms et renseignements fournis par chaque famill
 ## G02 — Exploitation durable
 Automatiser les sauvegardes chiffrées, tester une restauration Atlas + médias, ajouter supervision des erreurs, réinitialisation de mot de passe par lien à durée limitée, authentification à deux facteurs, révocation de toutes les sessions d'un compte. Ajouter une file d'emails si les invitations doivent être envoyées automatiquement (pas de Redis obligatoire).
 
-Mesurer les performances sur les déploiements réels Render/Vercel et Atlas, notamment la latence entre services et le démarrage après mise en veille.
+Mesurer les performances après déploiement de la nouvelle version sur Render/Vercel et Atlas, notamment la latence entre services et le démarrage après mise en veille. Le contrôle anonyme de la préproduction existante et les comparaisons locales avec délai simulé figurent dans RUNLOG.md.
 
 ## G03 — Archives et impression
 Import/export GEDCOM 7, export SVG grand format destiné à l’imprimeur, liens de sources documentaires, dates approximatives ou inconnues, changement de nom, lieux historiques et notes de fiabilité. L'export JSON du starter n'est pas un export GEDCOM.

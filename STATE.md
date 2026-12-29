@@ -1,8 +1,8 @@
 # État du projet — RACINES
 
 **Version : 0.1.0**  
-**Date du constat : 28 décembre 2026**
-**État : socle multi-familles implémenté, testé et compilé ; connexions de déploiement réelles à vérifier.**
+**Date du constat : 29 décembre 2026**
+**État : socle multi-familles compilé et testé localement. La préproduction répond aux requêtes anonymes de contrôle.**
 
 ## Périmètre livré
 
@@ -10,24 +10,29 @@ Le portail gère un nombre ouvert de familles nommées. Le super-administrateur 
 
 Le frontend utilise Nuxt/Vue et Tailwind ; l’API utilise Node.js/Express et le pilote MongoDB. Le dépôt fournit la configuration MongoDB locale avec Docker, les paramètres de préproduction Atlas, ainsi que le stockage privé des images en local ou sur Cloudflare R2. Les identifiants réels sont à fournir dans l’environnement de déploiement.
 
-La publication d’un arbre est désactivée par défaut. Un administrateur familial peut activer une adresse `/public/:slug` et choisir individuellement les personnes visibles. La réponse publique exclut les lieux, biographies, récits et médias privés. La démonstration contient **24 personnes fictives** réparties entre les familles Kambala et Lukusa.
+La publication d’un arbre est désactivée par défaut. Dans **Lien public**, un administrateur familial peut sélectionner les personnes visibles, publier, copier l’adresse complète `/fr/public/:slug` ou désactiver le lien. La réponse publique exclut les lieux, biographies, récits et médias privés. La démonstration contient **24 personnes fictives** réparties entre les familles Kambala et Lukusa.
+
+La fiche d’une personne permet aux administrateurs et contributeurs de corriger une filiation ou une union avec le crayon de la relation. Le serveur contrôle les personnes, le rôle et le graphe avant de mettre à jour le lien existant.
 
 Les espaces privé et public proposent une recherche par identité, lieu ou année, des filtres par genre, décès renseigné et génération, puis une vue centrée sur la lignée complète, les ascendants ou les descendants de la personne choisie. La recherche privée reste locale au tenant déjà autorisé ; la recherche publique ne reçoit que les fiches explicitement publiées.
 
 L’arbre privé comme l’arbre public disposent d’un mode grand écran. Le contrôle reste disponible avec le zoom et le recentrage, utilise l’API plein écran lorsqu’elle est autorisée et une vue fixe couvrant la fenêtre dans le cas contraire. La touche `Échap` restaure la page.
 
-Ces deux arbres peuvent aussi être imprimés depuis un aperçu A4 paysage. Le frontend pagine la géométrie déjà autorisée, répète les repères de feuille et crée un chevauchement supérieur aux dimensions d’une carte pour éviter toute personne tronquée. Les textes, cartes et connecteurs restent vectoriels dans le PDF ; aucun portrait privé n’y est intégré.
+Les deux arbres disposent d’un aperçu A4 paysage intégré à la page avec les commandes **Agrandir** et **Ajuster**. Le navigateur imprime le document de l’aperçu. Les textes, cartes et connecteurs restent vectoriels dans le PDF. Les portraits privés restent dans l’espace familial.
 
 L’interface est disponible en français, anglais et lingala, avec le français par défaut. Les URLs privées, publiques et d’invitation portent `/fr`, `/en` ou `/ln`. La préférence est conservée dans le navigateur ; les données familiales restent des documents MongoDB uniques, indépendants de la langue d’affichage.
 
-Le chargement initial authentifié passe par `/api/workspace`. Les données secondaires sont demandées à l'ouverture de leur rubrique, le placement de l'arbre est mutualisé et les nouveaux médias disposent d'une miniature privée de 640 px maximum. Les ressources Nuxt versionnées sont configurées pour être mises en cache par Caddy et Vercel, tandis que l'API conserve `no-store`.
+Le chargement d’une session existante passe par `/api/workspace`. La connexion et l’acceptation d’une invitation peuvent désormais inclure l’espace autorisé dans leur réponse. La page publique charge simultanément ses composants et les données publiées. Les autres rubriques sont chargées à la demande. Les ressources Nuxt versionnées sont mises en cache par Caddy et Vercel. L’API conserve `no-store`.
 
 ## Vérifications confirmées
 
-| Vérification | État au 28 décembre 2026 |
+| Vérification | État au 29 décembre 2026 |
 | --- | --- |
 | Règles, placement, ordre des fratries, statistiques, lignée, URLs et configuration | **23 tests sur 23 réussis**, dont 3 pour MongoDB, 1 pour les routes de langue et 1 pour la cohérence des configurations Vercel |
-| Routes, séparation plateforme/familles, publication, miniatures et proxy Express/Supertest | **25 tests sur 25 réussis**, avec `RACINES_TEST_DB=memory` explicite |
+| Routes, séparation plateforme/familles, publication, modification des liens, miniatures et proxy Express/Supertest | **29 tests sur 29 réussis**, avec `RACINES_TEST_DB=memory` explicite |
+| Partage et édition sur mobile | Chromium à 390 × 844 px. Sélection et copie du lien, consultation anonyme de 2 fiches, FR/EN/LN, correction d’une filiation et d’une union, rejet d’une inversion incompatible. Désactivation confirmée sur ordinateur. |
+| Connexion et premier affichage de 14 personnes | Médiane de 3 essais sur chaque version dans Chromium avec 150 ms de latence simulée par requête API. **386 → 237 ms**, 2 → 1 requête après soumission. Page publique **193 → 179 ms**, 1 requête. |
+| Préproduction existante | `/fr`, une route publique de test et `/api/health` répondent 200. Un arbre inexistant répond 404 via l’API. Les modifications du 29 décembre sont locales. |
 | Contrôle TypeScript du frontend | Réussi |
 | Compilation du frontend en mode réel, `build:live` | Réussie |
 | Compilation Vercel simulée en local | Installation et génération réussies depuis la racine et `apps/web` avec `VERCEL=1`. Vérification de `index.html`, des ressources Nuxt et de `demoMode:false` dans le dossier configuré. |
@@ -47,7 +52,7 @@ Le chargement initial authentifié passe par `/api/workspace`. Les données seco
 | Configuration Atlas locale | URI `mongodb+srv` détectée ; Compose corrigé pour la respecter et contrôle des valeurs modèles ajouté. La connexion n’est pas encore validable car `<db_password>` est toujours présent dans le fichier privé |
 | Interface multilingue | Chrome headless : français initial, passages EN/LN, URLs et attribut `lang` mis à jour, préférence conservée après rechargement et page publique LN directe traduite ; sélecteur utilisé au clavier à 390 × 844 px sans débordement |
 | Grand écran de l’arbre | Chrome headless : ouverture avec `Entrée` à **1440 × 900 px**, panneau couvrant la fenêtre, état accessible mis à jour ; vue de secours également contrôlée à **390 × 844 px** et fermeture avec `Échap` |
-| Impression PDF de l’arbre | Chrome headless : aperçu Kambala en **2 feuilles A4 paysage**, 14 membres uniques, 0 carte tronquée, 0 image matricielle ; PDF `%PDF` de **314 873 octets** et exactement 2 pages ; ouverture au clavier contrôlée à **390 × 844 px** |
+| Impression PDF de l’arbre | Chromium, aperçu intégré ouvert au clavier à 390 × 844 px et depuis le grand écran à 1440 × 900 px. Arbre fictif de 14 personnes sur 2 feuilles, 0 carte tronquée. PDF A4 paysage de **201 960 octets**, 2 pages et 0 image matricielle. |
 | Rapidité du chargement | Chromium, compilation réelle et API Express sur base de test en mémoire avec délai de 120 ms par requête : **7 → 1** appels au démarrage, médiane de 3 chargements **418 → 176 ms** pour 14 membres. Navigation clavier à 390 × 844 px : récits 1 appel, galerie 1, administration 2, annuaire/arbre 0. Arbre public et catalogue central : 1 appel chacun. Accès révoqué : données effacées et nouvel état vérifié. Miniatures 640 px et compatibilité des anciennes photos vérifiées par les tests API. |
 | Serveur de développement local actif | Lecture seule via `localhost:3000` : `/fr` HTTP 200 en 12 ms, `/api/health` HTTP 200 en 104 ms, `/api/workspace` anonyme HTTP 401 en 6 ms. Ces mesures HTTP ne couvrent pas le rendu d'une famille réelle. |
 
@@ -67,7 +72,7 @@ Le navigateur a constaté l’écran d’authentification de l’hébergement pr
 - Tests API sur un vrai MongoDB. Le binaire MongoDB 8 a échoué sur la topologie CPU de l’hôte ; le binaire MongoDB 7 a rencontré une opération non autorisée.
 - Exécution de la CI configurée avec un service MongoDB réel.
 - Remplacement local du marqueur `<db_password>`, autorisation réseau de l’hôte puis validation avec `npm run check:db` sur le cluster Atlas choisi ; import/lecture privés dans le bucket R2 choisi.
-- Création effective des projets Render/Vercel, confirmation de leurs URL et recette du proxy externe `/api`.
+- Déploiement de la version du 29 décembre sur Render et Vercel et recette authentifiée du proxy externe `/api`.
 - Mesures des temps de chargement sur les instances Render/Vercel et Atlas réelles, à chaud et après mise en veille, y compris l'accès aux miniatures R2. Le benchmark local utilise une latence simulée, sans connexion aux fournisseurs.
 - Recette du portail réel avec un compte central, deux administrateurs familiaux et les identifiants d’intégration de préproduction.
 

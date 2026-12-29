@@ -113,7 +113,7 @@ Ouvrir **http://localhost:3000**. Nuxt relaie `/api` vers Express sur le port 40
 
 ### Rapidité de chargement
 
-L'ouverture d'une session existante charge l'espace autorisé et son arbre en une requête. Les récits, la galerie et les accès administratifs sont demandés à l'ouverture de leur rubrique. Les modules de l'arbre, de recherche et d'administration sont chargés à la demande. En préproduction et production, les ressources Nuxt versionnées sont configurées pour être réutilisées par le navigateur. Les réponses API et les images familiales restent protégées par `Cache-Control: no-store`.
+La connexion, l’acceptation d’une invitation et la reprise d’une session chargent chacune l’espace autorisé et son arbre en une seule requête. La page publique demande directement l’arbre publié pendant le chargement de ses composants. Les récits, la galerie et les accès administratifs sont demandés à l’ouverture de leur rubrique. En préproduction et production, les ressources Nuxt versionnées sont configurées pour être réutilisées par le navigateur. Les réponses API et les images familiales restent protégées par `Cache-Control: no-store`.
 
 Pour déployer cette version sur Render et Vercel, mettre à jour l'API Render avant le frontend Vercel afin que `/api/workspace` soit disponible au premier chargement de la nouvelle interface.
 
@@ -136,7 +136,9 @@ Le changement de langue ne duplique ni ne transforme les données familiales. Le
 5. Ajouter chaque enfant puis créer ses **liens parent-enfant**. Deux parents peuvent être renseignés ; un seul suffit si l'autre est inconnu.
 6. Dans l'administration familiale, inviter les contributeurs et lecteurs, choisir l’origine de l’arbre et écrire la présentation.
 7. Ajouter les récits datés et téléverser les photographies privées.
-8. Pour publier l’arbre, cocher individuellement les personnes visibles puis activer l’adresse publique dans les réglages. Les biographies, lieux, récits et photos restent privés.
+8. Pour partager l’arbre, ouvrir **Lien public** dans l’arbre ou dans **Administration**.
+
+Pour corriger une relation, ouvrir la fiche d’une personne et cliquer sur le crayon à côté du proche, dans **Ses parents**, **Ses unions** ou **Ses enfants**. Les administrateurs familiaux et les contributeurs peuvent changer la personne liée, le sens parent-enfant et le type de filiation. Pour une union, ils peuvent corriger le partenaire, le statut et les dates. Le serveur vérifie la cohérence de la relation avant l’enregistrement.
 
 Dans chaque fratrie, l’arbre place les enfants de gauche à droite selon leur propre date de naissance, de l’aîné au plus jeune. Une date complète permet un classement exact ; les enfants dont la naissance n’est pas renseignée apparaissent après ceux dont la date est connue, puis par nom pour conserver un affichage stable. Le conjoint ou la conjointe reste associé à la bonne personne sans modifier son rang dans la fratrie. L’âge, l’ascendance et la position du partenaire, ainsi que le nombre ou l’âge des descendants de l’enfant, n’interviennent jamais dans ce classement.
 
@@ -152,7 +154,13 @@ Chaque résultat permet d’ouvrir la fiche ou de choisir **Voir sa lignée**. C
 
 Le bouton **Grand écran**, placé avec les contrôles de zoom sous l’arbre, étend l’arbre à toute la fenêtre tout en conservant le déplacement, le zoom et les filtres. Il utilise le plein écran du navigateur lorsqu’il est disponible, avec une vue agrandie de secours sinon. Le même bouton ou la touche `Échap` ramène à la page normale.
 
-Le bouton **Imprimer en PDF** ouvre un aperçu dédié de l’arbre actuellement affiché. Le document est découpé automatiquement en feuilles A4 paysage numérotées, avec un chevauchement calculé pour qu’aucune carte de personne ne soit coupée. Les cartes, textes et liens sont rendus en éléments vectoriels : ils restent nets au zoom et à l’impression, quelle que soit la largeur ou la hauteur du graphe produit. L’aperçu permet de relire les feuilles avant de choisir **Imprimer en PDF**, puis « Enregistrer au format PDF » dans le dialogue du navigateur. Une recherche, une lignée ou un filtre de génération actif est respecté. Les portraits privés ne sont pas copiés dans ce document.
+Le bouton **Imprimer en PDF** ouvre l’aperçu dans la page de l’arbre. Utiliser **Agrandir** pour lire les fiches et **Ajuster** pour voir la feuille entière. Le document est découpé automatiquement en feuilles A4 paysage numérotées, avec un chevauchement calculé pour qu’aucune carte de personne ne soit coupée. Les cartes, textes et liens restent vectoriels. Choisir **Imprimer en PDF** dans l’aperçu, puis « Enregistrer au format PDF » dans le dialogue du navigateur. La lignée et le filtre de génération actifs sont respectés. Les portraits privés restent dans l’espace familial.
+
+## Partager l’arbre sans compte
+
+Un administrateur familial ouvre **Lien public**, coche **Activer l’arbre public**, sélectionne les personnes visibles et choisit **Publier l’arbre**. Après l’enregistrement, **Copier le lien** fournit l’adresse complète et **Voir la page publique** permet de contrôler l’affichage. Toute personne qui possède l’adresse peut consulter la publication sans compte.
+
+La page affiche le nom et la description de la famille, les noms, genres et dates des personnes choisies, ainsi que les relations entre ces personnes. Les biographies, lieux, récits et photos restent privés. Pour retirer une fiche, décocher son nom et enregistrer. Pour fermer l’accès, décocher **Activer l’arbre public** puis choisir **Désactiver le lien**. Le serveur vérifie cet état à chaque consultation.
 
 ## Donner un accès
 

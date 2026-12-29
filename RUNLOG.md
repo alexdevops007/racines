@@ -1,7 +1,7 @@
 # Journal de livraison — RACINES
 
 **Version : 0.1.0**  
-**Date : 28 décembre 2026**
+**Date : 29 décembre 2026**
 
 Ce journal consigne les travaux et résultats confirmés pour la préparation du starter. Il distingue les vérifications terminées des intégrations qui restent à exécuter.
 
@@ -39,6 +39,19 @@ Ce journal consigne les travaux et résultats confirmés pour la préparation du
 | Dernière compilation de démonstration | Génération de l’aperçu statique avec la retouche du repère fondateur | Réussie |
 | Affichage mobile final | Observation dans une iframe de 390 × 844 px | Zoom initial de 100 %, carte du fondateur lisible, menu ouvrable et refermable ; aucun débordement horizontal de la page |
 | Contrôle de largeur mobile | Largeur du document et largeur défilable de 375 px dans l’iframe de 390 px | Égalité vérifiée ; les 15 px restants correspondent à la barre de défilement. Ce contrôle ne constitue pas une recette sur appareil physique |
+
+## Vérifications du 29 décembre 2026
+
+| Parcours | Résultat observé |
+| --- | --- |
+| Tests automatisés | `npm test` 23/23, `npm run test:api:memory` 29/29, `npm run typecheck` et `npm run build:live` réussis. |
+| Lien public | Chromium à 390 × 844 px. Activation depuis l’arbre, sélection de deux personnes, copie vers un presse-papiers simulé et réouverture depuis Administration. Après suppression des cookies, deux fiches visibles en FR, EN et LN. Après désactivation à 1440 × 900 px, la nouvelle visite affiche l’indisponibilité. |
+| Correction des liens | Édition au clavier de la filiation et du statut d’une union depuis une fiche. Rejet d’une inversion biologique incohérente. Tests HTTP des droits, du retrait d’accès, de l’isolation, des doublons, des cycles et des dates. |
+| Impression | Aperçu intégré ouvert au clavier sur mobile et depuis le grand écran sur ordinateur. Contrôle de la commande d’impression de l’iframe et du zoom. Chrome a généré un PDF à partir du même document avec `Page.printToPDF`. Deux pages A4 paysage, 14 personnes distinctes, aucune carte tronquée, aucune image matricielle, 201 960 octets. |
+| Chargement local | Trois essais par version avec API Express en mémoire et 150 ms de délai par requête. Connexion jusqu’aux 14 cartes en 438, 386 et 386 ms avant, puis 237, 233 et 237 ms après. Un seul appel de connexion au lieu de deux. Arbre public en 274, 193 et 179 ms avant, puis 212, 176 et 179 ms après. |
+| Préproduction existante | Contrôle anonyme de `/fr` (200, 489 ms), de la route publique de test (200, 391 ms), de `/api/health` (200, 631 ms) et de l’API publique pour un arbre inexistant (404, 916 ms). Ces mesures ponctuelles portent sur la version déjà en ligne. |
+
+Les modifications du 29 décembre ont été vérifiées localement. Le déploiement de cette version, l’authentification en préproduction, la persistance Atlas, les fichiers R2 et les dialogues d’impression de Safari et Firefox restent à vérifier.
 
 ## Publication privée
 

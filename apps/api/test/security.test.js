@@ -208,6 +208,54 @@ test('the public tree is opt-in and exposes only explicitly published people and
   assert.equal('photoId' in published.body.persons[0], false);
 });
 
+test('the family admin can publish a selection and revoke the link for anonymous readers', async () => {
+  const admin = await login();
+  const viewer = await login('viewer-a');
+  const settings = '/api/families/family-a';
+  const link = '/api/public/families/famille-a';
+  const selection = { isPublic: true, publicPersonIds: ['a-father', 'a-child'] };
+  await send(viewer, 'patch', settings, selection).expect(403);
+  await send(admin, 'patch', settings, { ...selection, publicPersonIds: ['a-father', 'b-father'] }).expect(404);
+  await request(app).get(link).expect(404);
+  assert.equal(await db.collection('persons').countDocuments({ isPublic: true }), 0);
+  await db.collection('persons').updateOne({ id: 'a-father' }, { $set: {
+    bio: 'Private text', location: 'Private location', photoId: 'media-a',
+  } });
+  await send(admin, 'post', settings + '/parent-links', {
+    parentId: 'a-father', childId: 'a-child', kind: 'biological',
+  }).expect(201);
+  const saved = await send(admin, 'patch', settings, selection).expect(200);
+  assert.equal('publicPersonIds' in saved.body.family, false);
+  const published = await request(app).get(link).expect(200).expect('Cache-Control', 'no-store');
+  assert.deepEqual(published.body.persons.map(person => person.id).sort(), ['a-child', 'a-father']);
+  assert.equal(published.body.parentLinks.length, 1);
+  assert.doesNotMatch(JSON.stringify(published.body), /Private text|Private location|media-a|Histoire privée|SECRET-B/);
+  await send(admin, 'patch', settings, { publicPersonIds: ['a-child'] }).expect(200);
+  const reduced = await request(app).get(link).expect(200);
+  assert.deepEqual(reduced.body.persons.map(person => person.id), ['a-child']);
+  assert.equal(reduced.body.family.rootPersonId, 'a-child');
+  assert.equal(reduced.body.parentLinks.length, 0);
+  await send(admin, 'patch', settings, { isPublic: false }).expect(200);
+  await request(app).get(link).expect(404);
+});
+
+test('login can return the authorized workspace in one response without a second family lookup by the client', async () => {
+  const agent = request.agent(app);
+  const loginResponse = await agent.post('/api/auth/login?workspace=1&familyId=family-b')
+    .set('Origin', origin).send({ email: 'viewer-a@example.test', password })
+    .expect(200).expect('Cache-Control', 'no-store');
+  assert.deepEqual(loginResponse.body, (await agent.get('/api/workspace').expect(200)).body);
+  assert.deepEqual(loginResponse.body.families.map(f => f.id), ['family-a']);
+  assert.ok(loginResponse.body.tree.persons.every(p => p.familyId === 'family-a'));
+  assert.equal(loginResponse.body.platformFamilies.length, 0);
+  assert.doesNotMatch(JSON.stringify(loginResponse.body), /SECRET-B|passwordHash|objectKey/);
+  const central = await request(app).post('/api/auth/login?workspace=1')
+    .set('Origin', origin).send({ email: 'central@example.test', password }).expect(200);
+  assert.equal(central.body.tree, null);
+  assert.equal(central.body.platformFamilies.length, 2);
+  assert.equal(central.body.families.length, 0);
+});
+
 test('family B endpoints do not reveal content or storage objects to family A', async () => {
   const viewer = await login('viewer-a');
   for (const endpoint of ['tree', 'stories', 'media', 'members', 'audit', 'export', 'media/media-b/content']) {
@@ -257,6 +305,46 @@ test('parenthood works without marriage, but self links, cycles and cross-family
   await send(admin, 'post', '/api/families/family-a/parent-links', { parentId: 'a-child', childId: 'a-father', kind: 'adoptive' }).expect(422);
   await send(admin, 'post', '/api/families/family-a/parent-links', { parentId: 'b-father', childId: 'a-child', kind: 'biological' }).expect(404);
   assert.equal(await db.collection('unions').countDocuments({ familyId: 'family-a' }), 0);
+});
+
+test('an editor can correct a parent link in place without allowing cycles, duplicates or foreign references', async () => {
+  const editor = await login('editor-a');
+  const viewer = await login('viewer-a');
+  const links = '/api/families/family-a/parent-links';
+  const original = await send(editor, 'post', links, { parentId: 'a-father', childId: 'a-child', kind: 'biological' }).expect(201);
+  const path = links + '/' + original.body.parentLink.id;
+  await send(editor, 'post', links, { parentId: 'a-child', childId: 'a-second', kind: 'guardian' }).expect(201);
+  await send(viewer, 'patch', path, { kind: 'adoptive' }).expect(403);
+  await send(editor, 'patch', path, { familyId: 'family-b' }).expect(422);
+  await send(editor, 'patch', path, { parentId: 'b-father' }).expect(404);
+  await send(editor, 'patch', path, { parentId: 'a-second', kind: 'guardian' }).expect(422);
+  await send(editor, 'patch', path, { parentId: 'a-child', childId: 'a-second', kind: 'guardian' }).expect(422);
+  const updated = await send(editor, 'patch', path, { parentId: 'a-mother', kind: 'adoptive' }).expect(200);
+  assert.deepEqual(updated.body.parentLink, { ...original.body.parentLink, parentId: 'a-mother', kind: 'adoptive' });
+  const reversed = await send(editor, 'patch', path, { parentId: 'a-child', childId: 'a-mother' }).expect(200);
+  assert.equal(reversed.body.parentLink.id, original.body.parentLink.id);
+  assert.equal(await db.collection('parentLinks').countDocuments({ familyId: 'family-a' }), 2);
+  await db.collection('memberships').deleteOne({ id: 'membership-editor-a' });
+  await send(editor, 'patch', path, { kind: 'guardian' }).expect(404);
+});
+
+test('editing an existing union checks the resulting partners and dates before saving it', async () => {
+  const admin = await login();
+  const viewer = await login('viewer-a');
+  const base = '/api/families/family-a';
+  await send(admin, 'post', base + '/parent-links', { parentId: 'a-father', childId: 'a-child', kind: 'biological' }).expect(201);
+  const original = await send(admin, 'post', base + '/unions', { partnerIds: ['a-father', 'a-mother'], status: 'married', startDate: '1979-03-01' }).expect(201);
+  const path = base + '/unions/' + original.body.union.id;
+  await send(viewer, 'patch', path, { status: 'divorced' }).expect(403);
+  await send(admin, 'patch', path, { partnerIds: ['a-father', 'b-father'] }).expect(404);
+  await send(admin, 'patch', path, { partnerIds: ['a-father', 'a-child'] }).expect(422);
+  await send(admin, 'patch', path, { endDate: '1978-03-01' }).expect(422);
+  const change = { partnerIds: ['a-father', 'a-second'], status: 'divorced', endDate: '2000-01-01' };
+  const updated = await send(admin, 'patch', path, change).expect(200);
+  assert.deepEqual(updated.body.union, { ...original.body.union, ...change });
+  const tree = await admin.agent.get(base + '/tree').expect(200);
+  assert.deepEqual(tree.body.unions, [updated.body.union]);
+  assert.equal(tree.body.parentLinks.length, 1);
 });
 
 test('marriage does not invent children and biological parent limit is enforced', async () => {
