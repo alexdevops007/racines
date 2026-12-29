@@ -156,6 +156,8 @@ Le bouton **Grand écran**, placé avec les contrôles de zoom sous l’arbre, �
 
 Le menu **Toutes les branches** permet de choisir un parent et de suivre ses descendants. La croix ramène à l’arbre complet. Sur un grand arbre, le zoom initial privilégie la lecture des fiches. Le bouton d’ajustement affiche l’ensemble de l’arbre.
 
+Sur téléphone, les menus **Branches** et **Générations** restent accessibles en portrait et en paysage. Faire glisser l’arbre avec un doigt pour se déplacer et écarter ou rapprocher deux doigts pour zoomer. Au clavier, placer le focus sur l’arbre et utiliser les touches `+` et `−`. Le zoom reste centré sur la zone consultée. La touche `Échap` ferme le menu mobile et rend le focus au bouton d’ouverture.
+
 Le bouton **Imprimer en PDF** ouvre l’aperçu dans la page. Une fiche apparaît une seule fois. Quand une branche continue sur une autre feuille, les flèches ↑, ↓ et ↔ indiquent la page des parents, des enfants ou du partenaire. Au-delà de deux feuilles d’arbre, le plan donne accès à chaque partie. Utiliser **Agrandir**, **Ajuster** et les flèches de navigation pour contrôler les feuilles. Choisir **Imprimer en PDF**, puis « Enregistrer au format PDF » dans le dialogue du navigateur. Les feuilles A4 paysage respectent la branche et les générations affichées. Les portraits privés restent dans l’espace familial.
 
 ## Partager l’arbre sans compte

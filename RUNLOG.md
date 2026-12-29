@@ -63,6 +63,14 @@ Les PDF A4 paysage des arbres fictifs de 8, 14, 19 et 255 personnes occupent res
 
 La copie locale du PDF fourni regroupe les huit fiches et les sept traits sur une feuille. Les quatre noms abrégés dans le fichier source ont conservé leur texte d’origine. La nouvelle version du frontend reste à déployer. Les tests ont utilisé des données fictives locales, sans connexion à Atlas ou R2.
 
+## Adaptation aux écrans du 29 décembre 2026
+
+Le panneau de l’arbre adapte ses commandes à la largeur disponible. Sur les petits écrans, les sélecteurs de branches et de générations restent visibles. En paysage, l’en-tête et les commandes occupent moins de hauteur. Le menu familial mobile reçoit le focus à l’ouverture et le restitue à la fermeture.
+
+Chromium a été testé avec des réponses API fictives aux dimensions 320 × 568, 360 × 640, 390 × 844, 568 × 320, 844 × 390, 768 × 1024, 1024 × 768, 1280 × 720, 1440 × 900 et 1920 × 1080. Les contrôles de largeur ont réussi pour la connexion, les sections familiales, le partage, les fiches, les formulaires, les administrations et les arbres public et privé. L’arbre public a été vérifié en français, anglais et lingala. Le zoom à deux doigts est passé de 100 à 149 %, puis la touche `−` l’a ramené à 139 %. La fiche d’origine est restée entièrement visible après recentrage et redimensionnement.
+
+Les 24 tests du projet, le contrôle TypeScript et la compilation `build:live` passent. Les tests tactiles utilisent l’émulation de Chromium. Les appareils physiques, Safari et Firefox restent à vérifier. Aucune connexion à Atlas ou R2 et aucun déploiement pendant cette intervention.
+
 ## Publication privée
 
 URL retournée lors du succès de publication :

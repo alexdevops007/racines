@@ -126,6 +126,34 @@ const search = ref("");
 const finderPersonIds = ref<string[] | null>(null);
 const lineagePersonId = ref("");
 const mobileNav = ref(false);
+const menuButton = ref<HTMLButtonElement | null>(null);
+const sidebar = ref<HTMLElement | null>(null);
+let narrowLayout: MediaQueryList | undefined;
+function closeMenu() {
+  mobileNav.value = false;
+  nextTick(() => menuButton.value?.focus());
+}
+function resetMenuLayout() {
+  if (!narrowLayout?.matches) mobileNav.value = false;
+}
+watch(mobileNav, open => {
+  if (open) nextTick(() => sidebar.value?.querySelector<HTMLButtonElement>(".sidebar-close")?.focus());
+});
+function menuKeydown(event: KeyboardEvent) {
+  if (!mobileNav.value) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeMenu();
+  }
+  if (event.key !== "Tab" || !sidebar.value) return;
+  const controls = sidebar.value.querySelectorAll<HTMLElement>("button,select");
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+}
 const selectedId = ref("");
 const detailOpen = ref(false);
 const modal = ref("");
@@ -296,7 +324,7 @@ function navigate(id: string) {
   search.value = "";
   finderPersonIds.value = null;
   if (id !== "tree") lineagePersonId.value = "";
-  mobileNav.value = false;
+  if (mobileNav.value) closeMenu();
   detailOpen.value = false;
 }
 async function changeFamily(id: string) {
@@ -620,11 +648,14 @@ onBeforeUnmount(() => document.removeEventListener("keydown", searchShortcut));
 onMounted(() => {
   window.addEventListener("popstate", initializeLocale);
   if (publicSlug.value) return;
+  narrowLayout = window.matchMedia("(max-width: 800px)");
+  narrowLayout.addEventListener("change", resetMenuLayout);
   document.addEventListener("keydown", searchShortcut);
   invitationToken.value =
     new URLSearchParams(window.location.search).get("invitation") || "";
 });
 onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
+onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayout));
 </script>
 
 <template>
@@ -772,15 +803,17 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
     :switch-demo-role="app.switchDemoRole"
   />
   <div v-else class="app-layout">
-    <div v-if="mobileNav" class="nav-shade" @click="mobileNav = false" />
-    <aside class="sidebar" :class="{ 'sidebar-open': mobileNav }">
+    <div v-if="mobileNav" class="nav-shade" @click="closeMenu" />
+    <aside id="family-sidebar" ref="sidebar" class="sidebar" :class="{ 'sidebar-open': mobileNav }"
+      :role="mobileNav ? 'dialog' : undefined" :aria-modal="mobileNav || undefined"
+      :aria-label="t('Navigation principale')" @keydown="menuKeydown">
       <div class="brand">
         <span class="brand-symbol"><Leaf :size="26" /></span>
         <div><strong>RACINES</strong><span>{{ t("Notre maison de famille") }}</span></div>
         <button
           class="icon-btn sidebar-close"
           :aria-label="t('Fermer le menu')"
-          @click="mobileNav = false"
+          @click="closeMenu"
         >
           <X :size="20" />
         </button>
@@ -854,11 +887,14 @@ onBeforeUnmount(() => window.removeEventListener("popstate", initializeLocale));
         </button>
       </div>
     </aside>
-    <main class="main-content">
+    <main class="main-content" :inert="mobileNav">
       <header class="topbar">
         <div class="breadcrumbs">
           <button
             class="icon-btn mobile-menu"
+            ref="menuButton"
+            aria-controls="family-sidebar"
+            :aria-expanded="mobileNav"
             :aria-label="t('Ouvrir le menu')"
             @click="mobileNav = true"
           >

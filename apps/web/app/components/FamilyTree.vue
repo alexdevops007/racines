@@ -162,10 +162,11 @@ const visibleEdges = computed(() =>
   ),
 );
 // Keep the initial mobile tree readable; the overview remains an explicit action.
-let userAdjustedView = false;
+let viewMode: "auto" | "fit" | "root" | "manual" = "auto";
 let resizeObserver: ResizeObserver | null = null;
 let observedWidth = 0;
 let observedHeight = 0;
+const compactControls = ref(false);
 function centerRoot(behavior: ScrollBehavior = "auto") {
   const node = graph.value.nodes.find(
     (n: any) => n.personId === activeRootId.value,
@@ -199,7 +200,7 @@ function fitToViewport() {
   });
 }
 function initialView() {
-  if (!viewport.value || userAdjustedView) return;
+  if (!viewport.value || viewMode !== "auto") return;
   const width = viewport.value.clientWidth;
   const fitScale = Math.min((width - 48) / graph.value.width, (viewport.value.clientHeight - 70) / graph.value.height);
   if (width <= 600 || fitScale < 0.85) {
@@ -208,18 +209,63 @@ function initialView() {
   } else fitToViewport();
 }
 function fit() {
-  userAdjustedView = true;
+  viewMode = "fit";
   fitToViewport();
 }
+function treePoint(x: number, y: number, width = viewport.value!.clientWidth) {
+  const element = viewport.value!;
+  const inset = Math.max(0, (width - graph.value.width * zoom.value) / 2);
+  return {
+    x: (element.scrollLeft + x - inset) / zoom.value,
+    y: (element.scrollTop + y) / zoom.value,
+  };
+}
+function zoomAt(scale: number, point: { x: number; y: number }, x: number, y: number) {
+  const element = viewport.value;
+  if (!element) return;
+  viewMode = "manual";
+  zoom.value = Math.max(0.15, Math.min(1.6, Math.round(scale * 100) / 100));
+  nextTick(() => {
+    const inset = Math.max(0, (element.clientWidth - graph.value.width * zoom.value) / 2);
+    element.scrollLeft = point.x * zoom.value + inset - x;
+    element.scrollTop = point.y * zoom.value - y;
+  });
+}
 function changeZoom(delta: number) {
-  userAdjustedView = true;
-  zoom.value = Math.max(
-    0.3,
-    Math.min(1.6, Math.round((zoom.value + delta) * 100) / 100),
-  );
+  if (!viewport.value) return;
+  const x = viewport.value.clientWidth / 2;
+  const y = viewport.value.clientHeight / 2;
+  zoomAt(zoom.value + delta, treePoint(x, y), x, y);
+}
+function zoomKey(event: KeyboardEvent) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === "+" || event.key === "-") {
+    event.preventDefault();
+    changeZoom(event.key === "+" ? 0.1 : -0.1);
+  }
+}
+let pinch: { distance: number; scale: number; point: { x: number; y: number } } | null = null;
+function pinchZoom(event: TouchEvent) {
+  if (event.type === "touchmove") viewMode = "manual";
+  if (event.touches.length !== 2 || !viewport.value) {
+    pinch = null;
+    return;
+  }
+  if (event.cancelable) event.preventDefault();
+  const first = event.touches[0]!;
+  const second = event.touches[1]!;
+  const rect = viewport.value.getBoundingClientRect();
+  const x = (first.clientX + second.clientX) / 2 - rect.left;
+  const y = (first.clientY + second.clientY) / 2 - rect.top;
+  const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+  if (!pinch) {
+    pinch = { distance: Math.max(1, distance), scale: zoom.value, point: treePoint(x, y) };
+    return;
+  }
+  zoomAt(pinch.scale * distance / pinch.distance, pinch.point, x, y);
 }
 function focusRoot() {
-  userAdjustedView = true;
+  viewMode = "root";
   zoom.value = 1;
   nextTick(() => centerRoot("smooth"));
 }
@@ -299,14 +345,21 @@ function observeViewport() {
   if (!element) return;
   observedWidth = element.clientWidth;
   observedHeight = element.clientHeight;
+  compactControls.value = observedWidth <= 620;
   resizeObserver ||= new ResizeObserver(() => {
     if (!viewport.value) return;
     const width = viewport.value.clientWidth;
     const height = viewport.value.clientHeight;
     if (width === observedWidth && height === observedHeight) return;
+    if (viewMode === "fit") fitToViewport();
+    else if (viewMode === "root") nextTick(() => centerRoot());
+    else if (viewMode === "manual") {
+      const center = treePoint(observedWidth / 2, observedHeight / 2, observedWidth);
+      zoomAt(zoom.value, center, width / 2, height / 2);
+    } else initialView();
     observedWidth = width;
     observedHeight = height;
-    if (!userAdjustedView) initialView();
+    compactControls.value = width <= 620;
   });
   resizeObserver.observe(element);
   nextTick(initialView);
@@ -319,7 +372,7 @@ function syncFullscreen() {
   nativeFullscreen.value = document.fullscreenElement === panel.value;
   if (nativeFullscreen.value) setFallbackFullscreen(false);
   nextTick(() => {
-    if (!userAdjustedView) initialView();
+    initialView();
   });
 }
 async function toggleFullscreen() {
@@ -344,7 +397,7 @@ async function toggleFullscreen() {
   }
   setFallbackFullscreen(true);
   nextTick(() => {
-    if (!userAdjustedView) initialView();
+    initialView();
   });
 }
 async function selectPerson(personId: string) {
@@ -383,20 +436,19 @@ watch(
   () => [activeRootId.value, lineageDirection.value],
   () => {
     maxGeneration.value = "all";
-    userAdjustedView = false;
+    viewMode = "auto";
     nextTick(initialView);
   },
 );
 watch(
   () => [props.persons.length, props.unions.length, props.parentLinks.length],
-  () => { if (!userAdjustedView) nextTick(initialView); },
+  () => { if (viewMode === "auto") nextTick(initialView); },
 );
 let startX = 0,
   startY = 0,
   scrollX = 0,
   scrollY = 0,
-  dragging = false,
-  moved = false;
+  dragging = false;
 function dragStart(event: PointerEvent) {
   if (
     (event.target as HTMLElement).closest("button") ||
@@ -405,7 +457,7 @@ function dragStart(event: PointerEvent) {
   )
     return;
   dragging = true;
-  moved = false;
+  viewMode = "manual";
   startX = event.clientX;
   startY = event.clientY;
   scrollX = viewport.value.scrollLeft;
@@ -414,7 +466,6 @@ function dragStart(event: PointerEvent) {
 }
 function dragMove(event: PointerEvent) {
   if (!dragging || !viewport.value) return;
-  moved = true;
   viewport.value.scrollLeft = scrollX + startX - event.clientX;
   viewport.value.scrollTop = scrollY + startY - event.clientY;
 }
@@ -455,7 +506,7 @@ function dragEnd() {
         <label v-if="!lineagePerson && branchParents.length > 1" class="select-inline lineage-direction">
           <span class="sr-only">{{ t("Afficher une branche") }}</span>
           <select @change="showBranch">
-            <option value="">{{ t("Toutes les branches") }}</option>
+            <option value="">{{ t(compactControls ? "Branches" : "Toutes les branches") }}</option>
             <option v-for="node in branchParents" :key="node.personId" :value="node.personId">
               {{ personName(people[node.personId]) }} · G{{ node.generation + 1 }}
             </option>
@@ -472,7 +523,7 @@ function dragEnd() {
         <label class="select-inline"
           ><span class="sr-only">{{ t("Générations affichées") }}</span
           ><select v-model="maxGeneration">
-            <option value="all">{{ t("Toutes les générations") }}</option>
+            <option value="all">{{ t(compactControls ? "Générations" : "Toutes les générations") }}</option>
             <option v-for="n in generationCount" :key="n" :value="String(n)">
               {{ n }} {{ t("génération") }}{{ n > 1 && locale === "fr" ? "s" : "" }}
             </option>
@@ -502,6 +553,15 @@ function dragEnd() {
       v-else
       ref="viewport"
       class="tree-viewport"
+      role="region"
+      :aria-label="t('Arbre généalogique de la famille')"
+      tabindex="0"
+      @keydown="zoomKey"
+      @wheel.passive="viewMode = 'manual'"
+      @touchstart="pinchZoom"
+      @touchmove="pinchZoom"
+      @touchend="pinch = null"
+      @touchcancel="pinch = null"
       @pointerdown="dragStart"
       @pointermove="dragMove"
       @pointerup="dragEnd"
