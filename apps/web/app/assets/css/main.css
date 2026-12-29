@@ -2515,6 +2515,26 @@ svg {
 .tree-print-preview + .dialog-actions {
   flex-wrap: wrap;
 }
+.print-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-right: auto;
+  color: #55436a;
+  font-size: 14px;
+}
+.print-navigation button:disabled {
+  opacity: 0.35;
+}
+@media (max-width: 600px) {
+  .tree-print-preview:has(+ .dialog-actions .print-navigation) {
+    height: 55dvh;
+  }
+  .print-navigation {
+    width: 100%;
+  }
+}
 .dialog-header {
   display: flex;
   align-items: flex-start;

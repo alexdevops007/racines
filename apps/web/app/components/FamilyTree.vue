@@ -18,6 +18,8 @@ import {
   Move,
   Sprout,
   Printer,
+  ChevronLeft,
+  ChevronRight,
   X,
 } from "lucide-vue-next";
 const props = defineProps<{
@@ -43,6 +45,8 @@ const panel = ref<HTMLElement | null>(null);
 const printDocument = ref("");
 const printFrame = ref<HTMLIFrameElement | null>(null);
 const printReady = ref(false);
+const currentSheet = ref(1);
+const sheetCount = ref(0);
 const actualSize = ref(false);
 let previewObserver: ResizeObserver | undefined;
 const nativeFullscreen = ref(false);
@@ -209,6 +213,8 @@ function focusRoot() {
 async function printTree() {
   if (isFullscreen.value) await toggleFullscreen();
   printReady.value = false;
+  currentSheet.value = 1;
+  sheetCount.value = 0;
   actualSize.value = false;
   printDocument.value = buildPrintDocument({
     familyName: props.familyName || t("Notre famille"),
@@ -226,23 +232,49 @@ async function printTree() {
 }
 function preparePreview() {
   const frame = printFrame.value;
-  const sheet = frame?.contentDocument?.querySelector<HTMLElement>(".sheet");
-  if (!frame || !sheet) return;
-  const width = sheet.offsetWidth;
-  sheet.ownerDocument.addEventListener("keydown", (event) => {
+  const doc = frame?.contentDocument;
+  const sheets = doc?.querySelectorAll<HTMLElement>(".sheet");
+  if (!frame || !doc || !sheets?.length) return;
+  sheetCount.value = sheets.length;
+  const width = sheets[0]!.offsetWidth;
+  doc.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closePreview();
   });
+  doc.addEventListener("click", (event) => {
+    const link = (event.target as Element | null)?.closest("a[href^='#']");
+    if (!link) return;
+    event.preventDefault();
+    const destination = doc.getElementById(link.getAttribute("href")!.slice(1));
+    if (!destination) return;
+    doc.querySelector(".highlighted")?.classList.remove("highlighted");
+    destination.classList.add("highlighted");
+    const sheet = destination.closest(".sheet");
+    if (sheet) currentSheet.value = Number(sheet.id.slice(5));
+    destination.scrollIntoView({ block: "center", inline: "center" });
+  });
+  doc.addEventListener("scroll", () => {
+    const selected = sheets[currentSheet.value - 1]?.getBoundingClientRect();
+    if (selected && selected.top >= -1 && selected.bottom <= frame.clientHeight + 1) return;
+    const active = doc.elementFromPoint(10, frame.clientHeight / 2)?.closest(".sheet");
+    if (active) currentSheet.value = Number(active.id.slice(5));
+  }, { passive: true });
   previewObserver?.disconnect();
   previewObserver = new ResizeObserver(() => {
     const scale = Math.min(1, frame.clientWidth / width);
-    sheet.ownerDocument.documentElement.style.setProperty("--preview-scale", String(scale));
+    doc.documentElement.style.setProperty("--preview-scale", String(scale));
   });
   previewObserver.observe(frame);
   printReady.value = true;
 }
+function showSheet(page: number) {
+  const target = printFrame.value?.contentDocument?.getElementById(`page-${page}`);
+  currentSheet.value = page;
+  target?.scrollIntoView({ block: "start", inline: "nearest" });
+}
 function togglePreviewSize() {
   actualSize.value = !actualSize.value;
   printFrame.value?.contentDocument?.documentElement.classList.toggle("actual-size", actualSize.value);
+  showSheet(currentSheet.value);
 }
 function closePreview() {
   previewObserver?.disconnect();
@@ -596,6 +628,15 @@ function dragEnd() {
         @load="preparePreview"
       />
       <div class="dialog-actions">
+        <div v-if="sheetCount > 1" class="print-navigation">
+          <button type="button" class="icon-btn" :aria-label="t('Feuille précédente')" :disabled="currentSheet === 1" @click="showSheet(currentSheet - 1)">
+            <ChevronLeft :size="18" />
+          </button>
+          <span aria-live="polite">{{ t("Feuille {current} sur {total}", { current: currentSheet, total: sheetCount }) }}</span>
+          <button type="button" class="icon-btn" :aria-label="t('Feuille suivante')" :disabled="currentSheet === sheetCount" @click="showSheet(currentSheet + 1)">
+            <ChevronRight :size="18" />
+          </button>
+        </div>
         <button type="button" class="btn secondary" :disabled="!printReady" @click="togglePreviewSize">
           <Minus v-if="actualSize" :size="16" />
           <Plus v-else :size="16" />

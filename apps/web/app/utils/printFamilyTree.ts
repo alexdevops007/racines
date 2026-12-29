@@ -1,10 +1,12 @@
 import {
   TREE_CARD_HEIGHT,
   TREE_CARD_WIDTH,
-  getInitials,
   lifeDates,
   personName,
 } from "@racines/domain";
+import type { Person, TreeEdge, TreeNode } from "@racines/domain";
+import { planPrintTree, PRINT_HEIGHT, PRINT_WIDTH } from "./printTreeLayout";
+import type { PrintReference, PrintSheet } from "./printTreeLayout";
 
 type Translator = (
   key: string,
@@ -16,22 +18,16 @@ interface PrintTreeOptions {
   treeTitle: string;
   locale: "fr" | "en" | "ln";
   intlLocale: string;
-  persons: any[];
-  nodes: any[];
-  edges: any[];
+  persons: Partial<Person>[];
+  nodes: TreeNode[];
+  edges: TreeEdge[];
   rootPersonId?: string;
   translate: Translator;
 }
 
-interface AxisRange {
-  start: number;
-  size: number;
-}
-
-const PAGE_WIDTH = 1024;
-const PAGE_HEIGHT = 560;
-const HORIZONTAL_OVERLAP = TREE_CARD_WIDTH + 20;
-const VERTICAL_OVERLAP = TREE_CARD_HEIGHT + 24;
+const PLAN_SIZE = 12;
+const DETAILS_SIZE = 10;
+const arrows = { parent: "↑", child: "↓", union: "↔" };
 
 function escapeHtml(value: unknown) {
   return String(value ?? "").replace(
@@ -47,22 +43,7 @@ function escapeHtml(value: unknown) {
   );
 }
 
-function axisRanges(total: number, pageSize: number, overlap: number) {
-  const extent = Math.max(1, Math.ceil(total));
-  if (extent <= pageSize) return [{ start: 0, size: extent }];
-  const step = pageSize - overlap;
-  const count = 1 + Math.ceil((extent - pageSize) / step);
-  const distributedStep = (extent - pageSize) / (count - 1);
-  return Array.from({ length: count }, (_, index): AxisRange => ({
-    start:
-      index === count - 1
-        ? extent - pageSize
-        : Math.round(index * distributedStep),
-    size: pageSize,
-  }));
-}
-
-function edgeClass(edge: any) {
+function edgeClass(edge: TreeEdge) {
   return [
     "tree-edge",
     edge.type === "union" ? "tree-edge-union" : "",
@@ -79,46 +60,64 @@ function printStyles() {
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; }
     body { padding: 16px 0; background: #eeeaf3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .sheet { width: 297mm; height: 210mm; margin: 0 auto 22px; padding: 8mm 9mm; display: grid; grid-template-rows: auto 1fr auto; gap: 2.5mm; overflow: hidden; background: #fff; box-shadow: 0 18px 55px rgb(38 27 53 / .15); break-after: page; page-break-after: always; }
+    .sheet { width: 297mm; height: 210mm; margin: 0 auto 22px; padding: 8mm 9mm; display: grid; grid-template-rows: 58px ${PRINT_HEIGHT}px 30px; gap: 6px; overflow: hidden; background: #fff; box-shadow: 0 18px 55px rgb(38 27 53 / .15); break-after: page; page-break-after: always; }
     .sheet:last-child { break-after: auto; page-break-after: auto; }
-    .sheet-header { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #e9e2f0; padding-bottom: 10px; }
+    .sheet-header, .sheet-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .sheet-header { border-bottom: 1px solid #dcd4e6; padding-bottom: 6px; }
     .brand { min-width: 0; display: flex; align-items: center; gap: 12px; }
-    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 11px; background: #eee7f8; color: #7251b0; font-family: Georgia, serif; font-size: 21px; font-weight: 700; }
-    .eyebrow { margin-bottom: 3px; color: #8a75a0; font-size: 9px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
-    h1 { margin: 0; overflow: hidden; color: #443451; font-family: Georgia, "Times New Roman", serif; font-size: 22px; font-weight: 500; line-height: 1.05; text-overflow: ellipsis; white-space: nowrap; }
-    .tree-title { margin-top: 4px; color: #9b8ba9; font-size: 10px; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 11px; background: #eee7f8; color: #674793; font-family: Georgia, serif; font-size: 21px; font-weight: 700; }
+    h1 { margin: 0; color: #3f304e; font-family: Georgia, "Times New Roman", serif; font-size: 21px; line-height: 1.1; font-weight: 500; }
+    .tree-title { margin-top: 3px; color: #60536f; font-size: 12px; }
+    .brand.long-title h1 { font-size: 16px; }
+    .brand.long-title .tree-title { font-size: 11px; }
     .page-meta { flex: 0 0 auto; text-align: right; }
-    .page-meta strong { display: block; color: #685477; font-size: 11px; }
-    .page-meta span { display: block; margin-top: 4px; color: #aa9bb6; font-size: 9px; }
-    .tree-area { position: relative; width: ${PAGE_WIDTH}px; height: ${PAGE_HEIGHT}px; align-self: center; justify-self: center; overflow: hidden; border: 1px solid #e5ddec; border-radius: 12px; background-color: #fcfbfe; background-image: radial-gradient(#d7cddd75 .75px, transparent .75px); background-size: 18px 18px; }
-    .tree-lines { position: absolute; pointer-events: none; }
-    .tree-edge { fill: none; stroke: #cbbbdc; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    .tree-edge-union { stroke: #c99798; stroke-width: 2; }
-    .tree-edge-adoptive { stroke: #86a898; stroke-dasharray: 6 4; }
-    .tree-edge-guardian { stroke: #b09a6c; stroke-dasharray: 2 4; }
-    .person-node { position: absolute; width: ${TREE_CARD_WIDTH}px; height: ${TREE_CARD_HEIGHT}px; padding: 12px 12px 8px; border: 1.25px solid #d8cfe3; border-radius: 11px; background: #fff; box-shadow: 0 4px 12px rgb(63 42 81 / .07); }
-    .person-node.female { background: #fffcfc; border-color: #dfd1dc; }
-    .person-node.root { border: 1.8px solid #9b77b7; box-shadow: 0 0 0 3px rgb(155 119 183 / .10); }
-    .root-tag { position: absolute; top: -11px; left: 14px; max-width: 150px; padding: 3px 6px; overflow: hidden; border: 1px solid #decce9; border-radius: 4px; background: #f3edf9; color: #8866a3; font-size: 9px; font-weight: 700; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
-    .person-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .avatar { width: 39px; height: 39px; display: grid; place-items: center; flex: 0 0 auto; border: 2px solid #ece3f2; border-radius: 50%; background: #eee8f4; color: #8769a0; font-size: 12px; font-weight: 700; }
-    .female .avatar { border-color: #f0e3e4; background: #f4e9e8; color: #a97880; }
-    .person-name { min-width: 0; }
-    .person-name strong, .person-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .person-name strong { color: #4e405a; font-size: 13px; font-weight: 700; }
-    .person-name span { margin-top: 3px; color: #927fa2; font-size: 11px; }
-    .node-meta { margin-top: 8px; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #eee7f3; color: #9987a7; font-size: 9px; }
-    .node-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .generation { flex: 0 0 auto; padding: 2px 4px; border-radius: 3px; background: #f4eef8; color: #856d96; font-weight: 700; }
-    .sheet-footer { min-height: 25px; display: flex; align-items: center; justify-content: space-between; gap: 18px; color: #9b8ca8; font-size: 9px; }
-    .legend { display: flex; align-items: center; gap: 15px; }
+    .page-meta strong { display: block; color: #493761; font-size: 15px; }
+    .page-meta span { display: block; margin-top: 4px; color: #675779; font-size: 12px; }
+    a { color: #5c3992; text-decoration: none; }
+    a:hover, a:focus-visible { text-decoration: underline; }
+    .tree-area { position: relative; width: ${PRINT_WIDTH}px; height: ${PRINT_HEIGHT}px; justify-self: center; background-color: #fcfbfe; border-radius: 10px; outline: 1px solid #e4ddee; }
+    .tree-lines { position: absolute; inset: 0; pointer-events: none; }
+    .tree-edge { fill: none; stroke: #88709e; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .tree-edge-union { stroke: #b56569; stroke-width: 2.2; }
+    .tree-edge-adoptive { stroke: #40866f; stroke-dasharray: 6 4; }
+    .tree-edge-guardian { stroke: #916323; stroke-dasharray: 2 4; }
+    .person-node { position: absolute; transform: translate(-50%, -50%); width: ${TREE_CARD_WIDTH}px; min-height: ${TREE_CARD_HEIGHT}px; padding: 7px 9px; border: 1.25px solid #b6a8c8; border-radius: 10px; background: #fff; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+    .person-node.female { background: #fffcfc; border-color: #c69ca5; }
+    .person-node.root { border: 2px solid #77539d; background: #f8f4ff; }
+    .root-tag { position: absolute; top: -12px; left: 8px; border: 1px solid #d4c7e7; border-radius: 4px; padding: 2px 5px; background: #efe8f8; color: #5e3c81; font-size: 10px; font-weight: 700; line-height: 1.15; }
+    .person-name { font-size: 15px; line-height: 1.18; color: #302339; overflow-wrap: anywhere; text-wrap: balance; }
+    .person-name strong { display: block; font-weight: 700; }
+    .person-name span { display: block; font-size: .94em; color: #49385a; }
+    .person-name.long { font-size: 13px; }
+    .person-name.extended { font-size: 12px; }
+    .node-meta, .continuations { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }
+    .node-meta { padding-top: 4px; border-top: 1px solid #e6deee; color: #594b67; }
+    .generation { padding: 2px 4px; border-radius: 3px; background: #eee7f7; color: #5c4576; font-weight: 700; }
+    .continuations { justify-content: flex-start; font-weight: 700; }
+    .continuations a { border-radius: 4px; background: #eee8f8; padding: 2px 4px; white-space: nowrap; }
+    .sheet-footer { border-top: 1px solid #e0d8ea; padding-top: 5px; color: #584867; font-size: 11px; }
+    .legend, .navigation { display: flex; align-items: center; gap: 13px; }
     .legend span { display: inline-flex; align-items: center; gap: 5px; }
-    .legend i { width: 16px; height: 2px; display: inline-block; background: #cbbbdc; }
-    .legend .union { background: #c99798; }
-    .vector-note { color: #b1a3bc; }
+    .legend i { width: 16px; height: 2px; display: inline-block; background: #88709e; }
+    .legend .union { background: #b56569; }
+    .legend .adoptive { border-top: 2px dashed #40866f; background: transparent; }
+    .legend .guardian { border-top: 2px dotted #916323; background: transparent; }
+    .navigation a { font-weight: 700; }
+    .plan { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 94px; gap: 10px 18px; }
+    .plan a { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 9px; border: 1px solid #ded3ed; background: #faf8fd; font-size: 14px; }
+    .plan b { flex-shrink: 0; font-size: 19px; color: #5c3992; }
+    .plan strong, .plan small { display: block; }
+    .plan strong { overflow-wrap: anywhere; color: #342446; }
+    .plan small { margin-top: 5px; color: #665476; font-size: 12px; }
+    .details { display: grid; grid-auto-rows: 61px; align-content: start; }
+    .detail { display: grid; grid-template-columns: 1fr 145px 1fr; gap: 16px; align-items: center; border-bottom: 1px solid #ddd4ea; font-size: 13px; }
+    .detail a { overflow-wrap: anywhere; color: #392c4b; }
+    .detail b { color: #633f96; }
+    .detail > span { text-align: center; color: #68577e; font-weight: 600; }
     @media screen {
       .sheet { zoom: var(--preview-scale, 1); }
       .actual-size .sheet { zoom: 1; }
+      .person-node.highlighted, .detail.highlighted { outline: 3px solid #7858a3; outline-offset: 3px; }
     }
     @page { size: A4 landscape; margin: 0; }
     @media print {
@@ -132,84 +131,158 @@ function printStyles() {
 }
 
 export function buildPrintDocument(options: PrintTreeOptions) {
-  const { translate: t } = options;
-  if (!options.nodes.length) return "";
-  const personById = new Map(
-    options.persons.map((person) => [person.id, person]),
-  );
-  const width = Math.max(
-    1,
-    ...options.nodes.map((node) => node.x + TREE_CARD_WIDTH + 32),
-  );
-  const height = Math.max(
-    1,
-    ...options.nodes.map((node) => node.y + TREE_CARD_HEIGHT + 32),
-  );
-  const columns = axisRanges(width, PAGE_WIDTH, HORIZONTAL_OVERLAP);
-  const rows = axisRanges(height, PAGE_HEIGHT, VERTICAL_OVERLAP);
-  const totalSheets = columns.length * rows.length;
-  const generatedAt = new Intl.DateTimeFormat(options.intlLocale, {
-    dateStyle: "long",
-    timeStyle: "short",
-  }).format(new Date());
-  let sheetIndex = 0;
-  const sheets = rows
-    .flatMap((row, rowIndex) =>
-      columns.map((column, columnIndex) => {
-        sheetIndex += 1;
-        const offsetX = columns.length === 1 ? (PAGE_WIDTH - column.size) / 2 : 0;
-        const offsetY = rows.length === 1 ? (PAGE_HEIGHT - row.size) / 2 : 0;
-        const nodes = options.nodes
-          .filter(
-            (node) =>
-              node.x >= column.start &&
-              node.x + TREE_CARD_WIDTH <= column.start + column.size &&
-              node.y >= row.start &&
-              node.y + TREE_CARD_HEIGHT <= row.start + row.size,
-          )
-          .map((node) => {
-            const person = personById.get(node.personId) || {};
-            const isRoot = node.personId === options.rootPersonId;
-            const classes = [
-              "person-node",
-              person.gender === "female" ? "female" : "",
-              isRoot ? "root" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            return `<article class="${classes}" data-person-id="${escapeHtml(node.personId)}" style="left:${offsetX + node.x - column.start}px;top:${offsetY + node.y - row.start}px">
-              ${isRoot ? `<span class="root-tag">${escapeHtml(t("À l’origine de l’arbre"))}</span>` : ""}
-              <div class="person-main">
-                <span class="avatar">${escapeHtml(getInitials(person))}</span>
-                <div class="person-name"><strong>${escapeHtml(person.firstName || personName(person))}</strong><span>${escapeHtml(person.lastName || " ")}</span></div>
-              </div>
-              <div class="node-meta"><span>${escapeHtml(lifeDates(person, options.locale))}</span><span class="generation">G${Number(node.generation) + 1}</span></div>
-            </article>`;
-          })
-          .join("");
-        const edges = options.edges
-          .map(
-            (edge) =>
-              `<path class="${edgeClass(edge)}" d="${escapeHtml(edge.path)}" />`,
-          )
-          .join("");
-        return `<section class="sheet">
-          <header class="sheet-header">
-            <div class="brand"><span class="brand-mark">R</span><div><div class="eyebrow">RACINES · ${escapeHtml(t("Arbre généalogique"))}</div><h1>${escapeHtml(options.familyName)}</h1><div class="tree-title">${escapeHtml(options.treeTitle)}</div></div></div>
-            <div class="page-meta"><strong>${escapeHtml(t("Feuille {current} sur {total}", { current: sheetIndex, total: totalSheets }))}</strong><span>${escapeHtml(t("Colonne {column}/{columns} · rangée {row}/{rows}", { column: columnIndex + 1, columns: columns.length, row: rowIndex + 1, rows: rows.length }))}</span></div>
-          </header>
-          <div class="tree-area">
-            <svg class="tree-lines" style="left:${offsetX}px;top:${offsetY}px" width="${column.size}" height="${row.size}" viewBox="${column.start} ${row.start} ${column.size} ${row.size}" aria-hidden="true">${edges}</svg>
-            ${nodes}
-          </div>
-          <footer class="sheet-footer"><div class="legend"><span><i></i>${escapeHtml(t("Filiation"))}</span><span><i class="union"></i>${escapeHtml(t("Union"))}</span></div><span class="vector-note">${escapeHtml(t("PDF vectoriel · A4 paysage"))}</span><span>${escapeHtml(t("Généré le {date}", { date: generatedAt }))}</span></footer>
-        </section>`;
-      }),
-    )
+  const { translate: t, nodes, edges, locale } = options;
+  if (!nodes.length) return "";
+  const people = new Map(options.persons.map(person => [person.id, person]));
+  const names = new Map(nodes.map(node => [node.personId, personName(people.get(node.personId))]));
+  const anchors = new Map(nodes.map((node, index) => [node.personId, `person-${index + 1}`]));
+  const name = (id: string) => escapeHtml(names.get(id));
+  const longNames = nodes.some(node => names.get(node.personId)!.length > 54);
+  const { sheets, references, sheetByPerson } = planPrintTree(nodes, edges, longNames ? 148 : TREE_CARD_HEIGHT);
+  const planPages = sheets.length > 2 ? Math.ceil(sheets.length / PLAN_SIZE) : 0;
+  const pageOf = (id: string) => sheetByPerson.get(id)! + planPages + 1;
+  const planPage = (index: number) => Math.floor(index / PLAN_SIZE) + 1;
+  const pageLabel = (page: number) => escapeHtml(t("p. {page}", { page }));
+  const generationRange = (sheet: PrintSheet) => sheet.firstGeneration === sheet.lastGeneration
+    ? `G${sheet.firstGeneration + 1}`
+    : `G${sheet.firstGeneration + 1} – G${sheet.lastGeneration + 1}`;
+
+  // Dense branches get a named directory rather than overflowing a card with page numbers.
+  const details: { id: string; link: PrintReference }[] = [];
+  const detailStart = new Map<string, number>();
+  const groups = new Map<string, PrintReference[][]>();
+  for (const [id, links] of references) {
+    const destinations = new Map<string, PrintReference[]>();
+    for (const link of links) {
+      const key = `${link.direction}-${link.sheet}-${link.kind || ""}`;
+      if (!destinations.has(key)) destinations.set(key, []);
+      destinations.get(key)!.push(link);
+    }
+    if (destinations.size <= 3) {
+      groups.set(id, [...destinations.values()]);
+      continue;
+    }
+    detailStart.set(id, details.length);
+    for (const link of links) details.push({ id, link });
+  }
+  const total = planPages + sheets.length + Math.ceil(details.length / DETAILS_SIZE);
+  const date = new Intl.DateTimeFormat(options.intlLocale, { dateStyle: "medium" }).format(new Date());
+  const legend = [
+    ["", "Filiation"],
+    ["union", "Union"],
+    ["adoptive", "Adoption"],
+    ["guardian", "Tutelle"],
+  ].filter(([kind]) => !kind || edges.some(edge => edge.type === kind || edge.kind === kind))
+    .map(([kind, label]) => `<span><i class="${kind}"></i>${escapeHtml(t(label!))}</span>`)
     .join("");
+  const directionLabel = { parent: t("Parents"), child: t("Enfants"), union: t("Union") };
+  const directions = references.size
+    ? `<span>${arrows.parent} ${escapeHtml(directionLabel.parent)} · ${arrows.child} ${escapeHtml(directionLabel.child)} · ${arrows.union} ${escapeHtml(directionLabel.union)}</span>`
+    : "";
+  const pages: string[] = [];
+  function addSheet(title: string, subtitle: string, content: string, index = 0) {
+    const page = pages.length + 1;
+    const planLink = planPages && page > planPages
+      ? `<a href="#page-${planPage(index)}">${escapeHtml(t("Plan de l’arbre"))}</a>`
+      : "";
+    const previous = page > 1 ? `<a href="#page-${page - 1}">← ${pageLabel(page - 1)}</a>` : "";
+    const next = page < total ? `<a href="#page-${page + 1}">${pageLabel(page + 1)} →</a>` : "";
+    pages.push(`<section class="sheet" id="page-${page}">
+      <header class="sheet-header">
+        <div class="brand${options.familyName.length > 60 || title.length > 60 ? " long-title" : ""}">
+          <span class="brand-mark">R</span>
+          <div><h1>${escapeHtml(options.familyName)}</h1><div class="tree-title">${escapeHtml(title)}</div></div>
+        </div>
+        <div class="page-meta"><strong>${escapeHtml(t("Feuille {current} sur {total}", { current: page, total }))}</strong><span>${escapeHtml(subtitle)}</span></div>
+      </header>
+      ${content}
+      <footer class="sheet-footer">
+        <div class="legend">${legend}</div>
+        ${directions}
+        <div class="navigation">${previous}${planLink}${next}</div>
+        <span>${escapeHtml(t("Généré le {date}", { date }))}</span>
+      </footer>
+    </section>`);
+  }
+
+  for (let start = 0; start < sheets.length && planPages; start += PLAN_SIZE) {
+    const entries = sheets.slice(start, start + PLAN_SIZE).map((sheet, offset) => {
+      const page = planPages + start + offset + 1;
+      const firstRow = sheet.nodes.filter(node => node.generation === sheet.firstGeneration);
+      const heading = firstRow.find(node => node.personId === options.rootPersonId) || firstRow[0]!;
+      return `<a href="#page-${page}"><b>${pageLabel(page)}</b>
+        <div><strong>${name(heading.personId)}</strong>
+        <small>${generationRange(sheet)} · ${escapeHtml(t(sheet.nodes.length === 1 ? "1 personne" : "{count} personnes", { count: sheet.nodes.length }))}</small></div>
+      </a>`;
+    }).join("");
+    addSheet(t("Plan de l’arbre"), options.treeTitle, `<div class="plan">${entries}</div>`);
+  }
+
+  function renderReferences(id: string) {
+    const start = detailStart.get(id);
+    if (start !== undefined) {
+      const page = planPages + sheets.length + Math.floor(start / DETAILS_SIZE) + 1;
+      return `<div class="continuations"><a href="#detail-${start}">${escapeHtml(t("Liens"))} · ${pageLabel(page)}</a></div>`;
+    }
+    const destinations = groups.get(id);
+    if (!destinations) return "";
+    const labels = destinations.map(links => {
+      const link = links[0]!;
+      const title = `${directionLabel[link.direction]} · ${links.map(item => names.get(item.target)).join(", ")}`;
+      const page = pageOf(link.target);
+      const target = links.length > 1 ? `page-${page}` : anchors.get(link.target);
+      const count = links.length > 1 ? ` ×${links.length}` : "";
+      return `<a href="#${target}" title="${escapeHtml(title)}">${arrows[link.direction]} ${pageLabel(page)}${count}</a>`;
+    });
+    return `<div class="continuations">${labels.join("")}</div>`;
+  }
+
+  sheets.forEach((sheet, index) => {
+    const { scaleX, scaleY, offsetX, offsetY } = sheet;
+    const cards = sheet.nodes.map(node => {
+      const id = node.personId;
+      const person = people.get(id);
+      const isRoot = id === options.rootPersonId;
+      const classes = ["person-node", person?.gender === "female" ? "female" : "", isRoot ? "root" : ""];
+      const length = names.get(id)!.length;
+      const size = length > 54 ? "extended" : length > 30 ? "long" : "";
+      const x = offsetX + (node.x + TREE_CARD_WIDTH / 2) * scaleX;
+      const y = offsetY + (node.y + TREE_CARD_HEIGHT / 2) * scaleY;
+      return `<article class="${classes.join(" ")}" id="${anchors.get(id)}" style="left:${x}px;top:${y}px">
+        ${isRoot ? `<span class="root-tag">${escapeHtml(t("À l’origine de l’arbre"))}</span>` : ""}
+        <div class="person-name ${size}">
+          <strong>${escapeHtml(person?.firstName || names.get(id))}</strong>
+          ${person?.lastName ? `<span>${escapeHtml(person.lastName)}</span>` : ""}
+        </div>
+        <div class="node-meta"><span>${escapeHtml(lifeDates(person, locale))}</span><span class="generation">G${node.generation + 1}</span></div>
+        ${renderReferences(id)}
+      </article>`;
+    }).join("");
+    const paths = sheet.edges.map(edge =>
+      `<path class="${edgeClass(edge)}" d="${escapeHtml(edge.path)}" />`,
+    ).join("");
+    const content = `<div class="tree-area">
+      <svg class="tree-lines" width="${PRINT_WIDTH}" height="${PRINT_HEIGHT}" aria-hidden="true">
+        <g transform="translate(${offsetX} ${offsetY}) scale(${scaleX} ${scaleY})">${paths}</g>
+      </svg>
+      ${cards}
+    </div>`;
+    addSheet(options.treeTitle, generationRange(sheet), content, index);
+  });
+
+  for (let start = 0; start < details.length; start += DETAILS_SIZE) {
+    const rows = details.slice(start, start + DETAILS_SIZE).map(({ id, link }, offset) =>
+      `<div class="detail" id="detail-${start + offset}">
+        <a href="#${anchors.get(id)}"><b>${pageLabel(pageOf(id))}</b> · ${name(id)}</a>
+        <span>${arrows[link.direction]} ${escapeHtml(directionLabel[link.direction])}</span>
+        <a href="#${anchors.get(link.target)}"><b>${pageLabel(pageOf(link.target))}</b> · ${name(link.target)}</a>
+      </div>`,
+    ).join("");
+    addSheet(t("Liens entre les pages"), options.treeTitle, `<div class="details">${rows}</div>`);
+  }
 
   const documentTitle = `${options.familyName} — ${t("Arbre généalogique")}`;
-  return `<!doctype html><html lang="${escapeHtml(options.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(documentTitle)}</title><style>${printStyles()}</style></head><body>
-    ${sheets}
+  return `<!doctype html><html lang="${escapeHtml(locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(documentTitle)}</title><style>${printStyles()}</style></head><body>
+    ${pages.join("")}
   </body></html>`;
 }
