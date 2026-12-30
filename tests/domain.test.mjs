@@ -356,6 +356,12 @@ test("the family origin is alone above partners and all descendant branches stay
   const branchB = result.edges.find(
     (edge) => edge.type === "union" && edge.source === "founder" && edge.target === "partner-b",
   ).slot;
+  const childAUnion = result.edges.find(
+    (edge) => edge.type === "union" && edge.source === "child-a",
+  );
+  const grandchildUnion = result.edges.find(
+    (edge) => edge.type === "union" && edge.source === "grandchild",
+  );
   assert.notEqual(branchA, branchB);
   assert.ok(
     result.edges
@@ -365,21 +371,19 @@ test("the family origin is alone above partners and all descendant branches stay
   assert.ok(
     result.edges
       .filter((edge) => edge.type === "parent" && edge.target === "grandchild")
-      .every((edge) => edge.branchSlot === branchA),
+      .every((edge) => edge.branchSlot === childAUnion.slot),
   );
   assert.ok(
     result.edges
       .filter((edge) => edge.type === "parent" && edge.target === "great-grandchild")
-      .every((edge) => edge.branchSlot === branchA),
-  );
-  const childAUnion = result.edges.find(
-    (edge) => edge.type === "union" && edge.source === "child-a",
+      .every((edge) => edge.branchSlot === grandchildUnion.slot),
   );
   assert.notEqual(childAUnion.slot, branchA);
-  const grandchildUnion = result.edges.find(
-    (edge) => edge.type === "union" && edge.source === "grandchild",
+  assert.notEqual(grandchildUnion.slot, childAUnion.slot);
+  assert.equal(
+    new Set(result.edges.filter((edge) => edge.type === "union").map((edge) => edge.slot)).size,
+    result.edges.filter((edge) => edge.type === "union").length,
   );
-  assert.notEqual(grandchildUnion.slot, branchA);
   for (const [index, node] of result.nodes.entries()) {
     for (const other of result.nodes.slice(index + 1)) {
       const overlaps =
@@ -429,7 +433,7 @@ test("without a recorded mother, the child descent uses the lineage parent and k
   assert.equal(parentEdges[0].branchSlot, unionEdge.slot);
 });
 
-test("lineages without recorded unions get distinct colors that continue through descendants", () => {
+test("lineages without an explicit partner union keep the neutral filiation color", () => {
   const result = layoutTree({
     persons: [
       p("origin"),
@@ -450,9 +454,10 @@ test("lineages without recorded unions get distinct colors that continue through
   const branchSlot = (childId) => result.edges.find(
     (edge) => edge.type === "parent" && edge.target === childId,
   )?.branchSlot;
-  assert.notEqual(branchSlot("child-a"), branchSlot("child-b"));
-  assert.equal(branchSlot("grandchild-a"), branchSlot("child-a"));
-  assert.equal(branchSlot("grandchild-b"), branchSlot("child-b"));
+  assert.equal(branchSlot("child-a"), undefined);
+  assert.equal(branchSlot("child-b"), undefined);
+  assert.equal(branchSlot("grandchild-a"), undefined);
+  assert.equal(branchSlot("grandchild-b"), undefined);
 });
 
 test("every lineage member places each partner below them and each child below the correct partner", () => {
@@ -560,7 +565,7 @@ test("large family branches reserve independent space instead of overlapping car
       right: Math.max(...members.map((node) => node.x + TREE_CARD_WIDTH)),
     };
   };
-  assert.ok(branchBounds(0).right + 100 < branchBounds(1).left);
+  assert.ok(branchBounds(0).right + 150 < branchBounds(1).left);
   for (const [index, node] of result.nodes.entries()) {
     for (const other of result.nodes.slice(index + 1)) {
       const overlaps =

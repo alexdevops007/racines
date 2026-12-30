@@ -177,3 +177,13 @@ Les filiations utilisent un trait de 4 px et les unions un trait de 3,5 px à l�
 | Domaine | `npm test` : **32/32 réussis**, dont le test de couleurs distinctes transmises dans les lignées sans union. |
 | Frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run build:live` réussi en **5,69 s** ; avertissement Nuxt non bloquant `NUXT_B2010` sur les métadonnées statiques. `git diff --check` réussi. |
 | Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |
+
+## Espacement par groupe parental et couleur par union — 30 décembre 2026
+
+Les espaces réservés passent à 72 px entre fiches et 160 px entre groupes de frères et sœurs. Les couleurs sont maintenant uniques par union dans l’arbre. La filiation d’un enfant prend la couleur de l’union seulement si les deux parents de cette filiation appartiennent explicitement à cette union ; une union descendant reçoit sa propre couleur pour sa branche. Sans union parentale correspondante, aucune couleur de compagnon n’est ajoutée. La légende de l’arbre et celle du PDF répertorient les couleurs des unions.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **32/32 réussis**, avec les couleurs d’unions distinctes à chaque génération, la couleur héritée sans nouvelle union et l’espacement supérieur à 150 px entre deux branches du scénario synthétique de 76 personnes. |
+| Frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run build:live` réussi en **5,51 s** ; avertissement Nuxt non bloquant `NUXT_B2010` sur les métadonnées statiques. `git diff --check` réussi. |
+| Volume extrême et déploiement | L’affichage simultané d’un million de fiches n’est pas pris en charge ni validé ; cela requiert un rendu virtualisé ou un chargement des sous-arbres à la demande. Aucune donnée réelle consultée ou modifiée, aucun déploiement effectué. |

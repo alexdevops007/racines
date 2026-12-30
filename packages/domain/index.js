@@ -6,8 +6,8 @@ export const TREE_CARD_WIDTH = 180;
 export const TREE_CARD_HEIGHT = 124;
 export const TREE_ROW_PITCH = 300;
 export const TREE_PARTNER_OFFSET = 48;
-const CARD_GAP = 48;
-const GROUP_GAP = 112;
+const CARD_GAP = 72;
+const GROUP_GAP = 160;
 const PADDING = 56;
 const KINDS = new Set(["biological", "adoptive", "guardian"]);
 const UNION_STATUSES = new Set([
@@ -698,17 +698,11 @@ export function layoutTree(input = {}) {
   }
   for (const id of connectedByUnion) if (!lineageIds.has(id)) partnerIds.add(id);
   const orderedUnions = [...unions].sort((a, b) => a.id.localeCompare(b.id));
-  const usedUnionSlots = new Map();
   const unionVisuals = new Map();
   for (const [index, union] of orderedUnions.entries()) {
-    const [a, b] = union.partnerIds;
-    let slot = 0;
-    while (usedUnionSlots.get(a)?.has(slot) || usedUnionSlots.get(b)?.has(slot)) slot++;
-    for (const personId of [a, b]) {
-      if (!usedUnionSlots.has(personId)) usedUnionSlots.set(personId, new Set());
-      usedUnionSlots.get(personId).add(slot);
-    }
-    unionVisuals.set(union.id, { slot });
+    // The color belongs to the union itself and is unique across this tree,
+    // so descendants and the legend can identify the same partner branch.
+    unionVisuals.set(union.id, { slot: index });
   }
   const parentAnchorIds = (parentIds) => {
     const maternalParentIds = parentIds
@@ -753,26 +747,6 @@ export function layoutTree(input = {}) {
     for (const personId of union.partnerIds)
       if (personId !== root) branchSlotByPerson.set(personId, slot);
   }
-  // A child with no root-partner branch still starts a distinct visible
-  // lineage. Give each such child a stable color anchor so its descendants
-  // inherit that color instead of falling back to the generic parent color.
-  let nextBranchSlot = Math.max(-1, ...branchSlotByPerson.values()) + 1;
-  const directRootChildren = people
-    .filter((person) => {
-      if (person.id === root || !lineageIds.has(person.id)) return false;
-      return (parentIdsByChild.get(person.id) || new Set()).has(root);
-    })
-    .sort(comparePeople);
-  for (const person of directRootChildren) {
-    const inheritedSlot = [...(parentIdsByChild.get(person.id) || [])]
-      .map((parentId) => branchSlotByPerson.get(parentId))
-      .find((slot) => Number.isInteger(slot));
-    if (Number.isInteger(inheritedSlot)) {
-      branchSlotByPerson.set(person.id, inheritedSlot);
-      continue;
-    }
-    branchSlotByPerson.set(person.id, nextBranchSlot++);
-  }
   for (const component of graph.ordered) {
     for (const person of component.people) {
       if (person.id === root || !lineageIds.has(person.id)) continue;
@@ -797,31 +771,32 @@ export function layoutTree(input = {}) {
       component.people.find((person) => branchAnchorPersonIds.has(person.id));
     if (primary) verticalUnionAnchorByComponent.set(component.id, primary.id);
   }
-  // Keep each person's own unions visually distinct from the inherited color
-  // of their lineage branch. Root unions retain the slots that identify each
-  // founder-partner branch.
-  usedUnionSlots.clear();
-  const reserveUnionSlot = (personId, slot) => {
-    if (!usedUnionSlots.has(personId)) usedUnionSlots.set(personId, new Set());
-    usedUnionSlots.get(personId).add(slot);
-  };
-  for (const union of rootUnions) {
-    const slot = unionVisuals.get(union.id)?.slot ?? 0;
-    for (const personId of union.partnerIds) reserveUnionSlot(personId, slot);
-  }
-  const rootUnionIds = new Set(rootUnions.map((union) => union.id));
+  // If a child has both partners recorded in a union, start that child's
+  // lineage in the color of that exact union. Otherwise inherit the nearest
+  // explicitly anchored parent branch, without inferring parentage from an
+  // unrelated union.
+  const unionSlotByParentGroup = new Map();
   for (const union of orderedUnions) {
-    if (rootUnionIds.has(union.id)) continue;
-    let slot = 0;
-    const inheritedSlots = union.partnerIds
-      .map((personId) => branchSlotByPerson.get(personId))
-      .filter((value) => Number.isInteger(value));
-    while (
-      inheritedSlots.includes(slot) ||
-      union.partnerIds.some((personId) => usedUnionSlots.get(personId)?.has(slot))
-    ) slot++;
-    for (const personId of union.partnerIds) reserveUnionSlot(personId, slot);
-    unionVisuals.set(union.id, { ...unionVisuals.get(union.id), slot });
+    const key = [...union.partnerIds].sort().join("|");
+    unionSlotByParentGroup.set(key, unionVisuals.get(union.id)?.slot);
+  }
+  for (const component of graph.ordered) {
+    for (const person of component.people) {
+      if (person.id === root || !lineageIds.has(person.id)) continue;
+      const parentIds = [...(parentIdsByChild.get(person.id) || [])].sort();
+      const matchingUnionSlot = parentIds.length === 2
+        ? unionSlotByParentGroup.get(parentIds.join("|"))
+        : undefined;
+      if (Number.isInteger(matchingUnionSlot)) {
+        branchSlotByPerson.set(person.id, matchingUnionSlot);
+        continue;
+      }
+      const inheritedSlot = parentIds
+        .map((id) => branchSlotByPerson.get(id))
+        .find((slot) => Number.isInteger(slot));
+      if (Number.isInteger(inheritedSlot)) branchSlotByPerson.set(person.id, inheritedSlot);
+      else branchSlotByPerson.delete(person.id);
+    }
   }
   const rows = new Map();
   for (const component of graph.ordered) {

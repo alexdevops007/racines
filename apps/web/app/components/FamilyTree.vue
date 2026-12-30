@@ -190,29 +190,13 @@ const visibleEdges = computed(() =>
   ),
 );
 const lineageColorEntries = computed(() => {
-  const rootId = activeRootId.value;
-  if (!rootId) return [];
-  const entries = new Map<number, string>();
-  for (const edge of unionEdges.value) {
-    if (edge.source !== rootId && edge.target !== rootId) continue;
-    const partnerId = edge.source === rootId ? edge.target : edge.source;
-    if (Number.isInteger(edge.slot))
-      entries.set(edge.slot as number, personName(people.value[partnerId]));
-  }
-  const nodesById = new Map(visibleNodes.value.map((node: any) => [node.personId, node]));
-  for (const edge of visibleEdges.value) {
-    if (
-      edge.type !== "parent" ||
-      !edge.parentIds?.includes(rootId) ||
-      !Number.isInteger(edge.branchSlot) ||
-      entries.has(edge.branchSlot as number)
-    ) continue;
-    const child = nodesById.get(edge.target) as any;
-    if (child) entries.set(edge.branchSlot as number, personName(people.value[child.personId]));
-  }
-  return [...entries.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([slot, label]) => ({ slot, label }));
+  return unionEdges.value
+    .filter((edge: any) => Number.isInteger(edge.slot))
+    .map((edge: any) => ({
+      slot: edge.slot as number,
+      label: `${personName(people.value[edge.source])} + ${personName(people.value[edge.target])}`,
+    }))
+    .sort((a: any, b: any) => a.slot - b.slot);
 });
 const branchZones = computed(() => {
   const rootId = activeRootId.value;

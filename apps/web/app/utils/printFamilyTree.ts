@@ -190,20 +190,11 @@ export function buildPrintDocument(options: PrintTreeOptions) {
   const unionEdges = edges.filter(edge => edge.type === "union");
   const lineageEntries = new Map<number, string>();
   for (const edge of unionEdges) {
-    if (edge.source !== options.rootPersonId && edge.target !== options.rootPersonId) continue;
     if (!Number.isInteger(edge.slot)) continue;
-    const partnerId = edge.source === options.rootPersonId ? edge.target : edge.source;
-    lineageEntries.set(edge.slot as number, names.get(partnerId) || "");
-  }
-  for (const edge of edges) {
-    if (
-      edge.type !== "parent" ||
-      !options.rootPersonId ||
-      !edge.parentIds?.includes(options.rootPersonId) ||
-      !Number.isInteger(edge.branchSlot) ||
-      lineageEntries.has(edge.branchSlot!)
-    ) continue;
-    lineageEntries.set(edge.branchSlot!, names.get(edge.target) || "");
+    lineageEntries.set(
+      edge.slot as number,
+      `${names.get(edge.source) || ""} + ${names.get(edge.target) || ""}`,
+    );
   }
   const sortedLineageEntries = [...lineageEntries.entries()].sort(([a], [b]) => a - b);
   const keyPages = Math.max(
