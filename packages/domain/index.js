@@ -917,9 +917,15 @@ export function layoutTree(input = {}) {
     }
     const siblingKey = preferredSiblingEntry(component)?.[0];
     const parentIds = siblingKey ? siblingKey.split("|") : [];
-    const parentRows = parentIds
-      .map((id) => displayYByPerson.get(id))
-      .filter(Number.isFinite);
+    // A parent's union partners occupy a visible row too, even when a child
+    // has only that one parent recorded. Reserve the whole parent component
+    // before placing descendants so a child can never land on a partner card.
+    const parentRows = parentIds.flatMap((id) => {
+      const parentComponent = componentByPerson.get(id);
+      return parentComponent
+        ? parentComponent.people.map((person) => displayYByPerson.get(person.id))
+        : [displayYByPerson.get(id)];
+    }).filter(Number.isFinite);
     const fallbackRow = rootIsTop
       ? Math.max(1, component.rank + (rootHasPartners ? 1 : 0))
       : component.rank;
@@ -1132,6 +1138,39 @@ export function layoutTree(input = {}) {
       );
     }
   }
+  // Place cards with vertically overlapping bounds into collision-free bands.
+  // The main family layout groups by lineage, but partners and one-parent
+  // descendants can produce different logical rows at the same visual height.
+  // This final guard preserves their left-to-right order and enforces a real
+  // card gap for every pair that could otherwise overlap on screen.
+  const byVisualY = [...nodes].sort(
+    (a, b) => a.y - b.y || a.x - b.x || a.personId.localeCompare(b.personId),
+  );
+  let collisionBand = [];
+  let collisionBandBottom = Number.NEGATIVE_INFINITY;
+  const spaceCollisionBand = () => {
+    collisionBand.sort(
+      (a, b) => a.x - b.x || a.y - b.y || a.personId.localeCompare(b.personId),
+    );
+    let right = Number.NEGATIVE_INFINITY;
+    for (const node of collisionBand) {
+      if (Number.isFinite(right)) node.x = Math.max(node.x, right + CARD_GAP);
+      right = node.x + TREE_CARD_WIDTH;
+    }
+  };
+  for (const node of byVisualY) {
+    if (collisionBand.length && node.y >= collisionBandBottom) {
+      spaceCollisionBand();
+      collisionBand = [];
+      collisionBandBottom = Number.NEGATIVE_INFINITY;
+    }
+    collisionBand.push(node);
+    collisionBandBottom = Math.max(
+      collisionBandBottom,
+      node.y + TREE_CARD_HEIGHT,
+    );
+  }
+  spaceCollisionBand();
   const positions = new Map(nodes.map((n) => [n.personId, n]));
   const rootPartnerNodes = rootHasPartners
     ? rootComponent.people
@@ -1356,7 +1395,12 @@ export function layoutTree(input = {}) {
       const parentNodes = parentIds.map((id) => positions.get(id));
       const parentCenters = parentNodes.map((node) => node.x + TREE_CARD_WIDTH / 2);
       const branchX = average(
-        anchorIds.map(personMidpoint).filter(Number.isFinite),
+        anchorIds
+          .map((id) => {
+            const node = positions.get(id);
+            return node ? node.x + TREE_CARD_WIDTH / 2 : Number.NaN;
+          })
+          .filter(Number.isFinite),
       );
       const pairSegments = parentIds.map((parentId) => {
         const parentNode = positions.get(parentId);

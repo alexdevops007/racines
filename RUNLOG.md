@@ -187,3 +187,12 @@ Les espaces réservés passent à 72 px entre fiches et 160 px entre groupes de 
 | Domaine | `npm test` : **32/32 réussis**, avec les couleurs d’unions distinctes à chaque génération, la couleur héritée sans nouvelle union et l’espacement supérieur à 150 px entre deux branches du scénario synthétique de 76 personnes. |
 | Frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run build:live` réussi en **5,51 s** ; avertissement Nuxt non bloquant `NUXT_B2010` sur les métadonnées statiques. `git diff --check` réussi. |
 | Volume extrême et déploiement | L’affichage simultané d’un million de fiches n’est pas pris en charge ni validé ; cela requiert un rendu virtualisé ou un chargement des sous-arbres à la demande. Aucune donnée réelle consultée ou modifiée, aucun déploiement effectué. |
+
+## Rangée réservée aux partenaires avant les enfants — 30 décembre 2026
+
+La capture montrait deux fiches collées parce qu’un descendant lié à un seul parent pouvait être placé à la même hauteur que le partenaire de ce parent. Le calcul vertical tient maintenant compte de toutes les personnes du composant parental avant de placer un enfant. La correction s’applique aussi aux générations suivantes et conserve les filiations réellement enregistrées.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **33/33 réussis**. Un test couvre le parent avec partenaire, l’enfant relié à un seul parent, puis le descendant du parent avec partenaire. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |

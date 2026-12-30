@@ -624,6 +624,34 @@ test("a mother anchors the single child descent, while the founder stays connect
   assert.equal(unionCoordinates.at(-1), mother.y);
 });
 
+test("a child with one recorded parent is placed below that parent's partner row", () => {
+  const result = layoutTree({
+    persons: [
+      { ...p("origin"), gender: "male" },
+      { ...p("origin-partner"), gender: "female" },
+      { ...p("child"), gender: "male" },
+      { ...p("child-partner"), gender: "female" },
+      p("grandchild"),
+    ],
+    unions: [
+      union("origin", "origin-partner"),
+      union("child", "child-partner"),
+    ],
+    parentLinks: [
+      link("origin", "child"),
+      link("child", "grandchild"),
+    ],
+    rootPersonId: "origin",
+  });
+  const nodes = new Map(result.nodes.map((node) => [node.personId, node]));
+  assert.ok(
+    nodes.get("child").y >= nodes.get("origin-partner").y + TREE_ROW_PITCH,
+  );
+  assert.ok(
+    nodes.get("grandchild").y >= nodes.get("child-partner").y + TREE_ROW_PITCH,
+  );
+});
+
 test("a later parental link cannot turn existing spouses into ancestor and descendant", () => {
   const data = {
     persons: [p("a"), p("b"), p("child")],
