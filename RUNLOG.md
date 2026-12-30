@@ -192,7 +192,9 @@ Les espaces réservés passent à 72 px entre fiches et 160 px entre groupes de 
 
 La capture montrait deux fiches collées parce qu’un descendant lié à un seul parent pouvait être placé à la même hauteur que le partenaire de ce parent. Le calcul vertical tient maintenant compte de toutes les personnes du composant parental avant de placer un enfant. La correction s’applique aussi aux générations suivantes et conserve les filiations réellement enregistrées.
 
+Une seconde passe regroupe les fiches dont les rectangles se recouvrent verticalement, puis impose au moins 72 px entre elles. Elle couvre aussi les recouvrements entre branches et générations visuelles distinctes, après le placement familial principal. Le test synthétique de 76 personnes vérifie cette marge pour toutes les paires de fiches à hauteur commune.
+
 | Vérification | Résultat observé |
 | --- | --- |
-| Domaine | `npm test` : **33/33 réussis**. Un test couvre le parent avec partenaire, l’enfant relié à un seul parent, puis le descendant du parent avec partenaire. |
+| Domaine | `npm test` : **33/33 réussis**. Les tests couvrent le parent avec partenaire, l’enfant relié à un seul parent, le descendant du parent avec partenaire et une marge de 72 px entre les fiches susceptibles de se chevaucher dans l’arbre synthétique de 76 personnes. |
 | Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |

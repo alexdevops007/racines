@@ -44,6 +44,24 @@ const union = (a, b, extras = {}) => ({
   ...extras,
 });
 const rejects = (fn, code) => assert.throws(fn, (error) => error.code === code);
+const assertCardsHaveClearance = (nodes, minimumGap = 72) => {
+  for (const [index, node] of nodes.entries()) {
+    for (const other of nodes.slice(index + 1)) {
+      const verticalOverlap =
+        node.y < other.y + TREE_CARD_HEIGHT &&
+        node.y + TREE_CARD_HEIGHT > other.y;
+      if (!verticalOverlap) continue;
+      const horizontalClearance =
+        node.x + TREE_CARD_WIDTH + minimumGap <= other.x ||
+        other.x + TREE_CARD_WIDTH + minimumGap <= node.x;
+      assert.equal(
+        horizontalClearance,
+        true,
+        `${node.personId} and ${other.personId} overlap or touch in the same visual row`,
+      );
+    }
+  }
+};
 
 test("locale URLs keep private, public and invitation routes canonical", () => {
   assert.equal(localeFromPath("/en/public/famille-kambala"), "en");
@@ -566,6 +584,7 @@ test("large family branches reserve independent space instead of overlapping car
     };
   };
   assert.ok(branchBounds(0).right + 150 < branchBounds(1).left);
+  assertCardsHaveClearance(result.nodes);
   for (const [index, node] of result.nodes.entries()) {
     for (const other of result.nodes.slice(index + 1)) {
       const overlaps =
@@ -650,6 +669,7 @@ test("a child with one recorded parent is placed below that parent's partner row
   assert.ok(
     nodes.get("grandchild").y >= nodes.get("child-partner").y + TREE_ROW_PITCH,
   );
+  assertCardsHaveClearance(result.nodes);
 });
 
 test("a later parental link cannot turn existing spouses into ancestor and descendant", () => {
