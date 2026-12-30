@@ -21,6 +21,8 @@ const fullGraph = computed(() => layoutTree({
   persons: data.value?.persons || [],
   unions: data.value?.unions || [],
   parentLinks: data.value?.parentLinks || [],
+  twinLinks: data.value?.twinLinks || [],
+  supplementaryIntroductions: data.value?.supplementaryIntroductions || [],
   rootPersonId: data.value?.family?.rootPersonId,
 }));
 const selectedPerson = computed(() =>
@@ -68,6 +70,7 @@ useHead(() => ({
         :persons="data.persons"
         :unions="data.unions"
         :parent-links="data.parentLinks"
+        :twin-links="data.twinLinks || []"
         :root-person-id="data.family.rootPersonId"
         :photo-url="emptyPhoto"
         :placeholder="t('Nom, prénom ou année…')"
@@ -81,6 +84,7 @@ useHead(() => ({
         :persons="data.persons"
         :unions="data.unions"
         :parent-links="data.parentLinks"
+        :supplementary-introductions="data.supplementaryIntroductions || []"
         :root-person-id="data.family.rootPersonId"
         :search="search"
         :highlight-person-ids="finderPersonIds"

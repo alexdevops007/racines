@@ -42,6 +42,8 @@ export async function ensureIndexes(db) {
       "persons",
       "unions",
       "parentLinks",
+      "twinLinks",
+      "supplementaryIntroductions",
       "stories",
       "media",
       "memberships",

@@ -15,6 +15,9 @@ import {
   localeFromPath,
   localePath,
   pathWithoutLocale,
+  validateTwinLink,
+  validateSupplementaryIntroduction,
+  publicTree,
   TREE_CARD_WIDTH,
   TREE_CARD_HEIGHT,
   TREE_ROW_PITCH,
@@ -147,6 +150,54 @@ test("one known parent and a child outside a union are valid", () => {
   assert.equal(layout.nodes.find((node) => node.id === "child").generation, 1);
 });
 
+test("twins require an explicit link even with matching birth dates and different mothers", () => {
+  const data = {
+    persons: [
+      p("father"),
+      p("mother-a"),
+      p("mother-b"),
+      p("child-a", "a", "2000-01-01"),
+      p("child-b", "a", "2000-01-01"),
+    ],
+    unions: [],
+    parentLinks: [
+      link("father", "child-a"),
+      link("mother-a", "child-a"),
+      link("father", "child-b"),
+      link("mother-b", "child-b"),
+    ],
+    twinLinks: [],
+  };
+  const unmarked = layoutTree(data);
+  assert.deepEqual(unmarked.nodes.find((node) => node.id === "child-a").twinPersonIds, []);
+  assert.deepEqual(unmarked.nodes.find((node) => node.id === "child-b").twinPersonIds, []);
+
+  const twinLink = { id: "twin-link", familyId: "a", personIds: ["child-a", "child-b"] };
+  assert.equal(validateTwinLink(data, twinLink), true);
+  data.twinLinks.push(twinLink);
+  const marked = layoutTree(data);
+  assert.deepEqual(marked.nodes.find((node) => node.id === "child-a").twinPersonIds, ["child-b"]);
+  assert.deepEqual(marked.nodes.find((node) => node.id === "child-b").twinPersonIds, ["child-a"]);
+  assert.deepEqual(marked.edges, unmarked.edges);
+  assert.deepEqual(
+    marked.nodes.map(({ personId, x, y }) => [personId, x, y]),
+    unmarked.nodes.map(({ personId, x, y }) => [personId, x, y]),
+  );
+  assert.equal(marked.edges.filter((edge) => edge.type === "parent").length, 4);
+  rejects(
+    () => validateTwinLink(data, { ...twinLink, id: "duplicate", personIds: ["child-b", "child-a"] }),
+    "DUPLICATE_TWIN_LINK",
+  );
+  rejects(
+    () => validateTwinLink(data, { ...twinLink, personIds: ["child-a", "child-a"] }),
+    "INVALID_TWIN_LINK",
+  );
+  rejects(
+    () => validateTwinLink(data, { ...twinLink, personIds: ["child-a", "foreign"] }),
+    "FAMILY_REFERENCE",
+  );
+});
+
 test("lineage search follows explicit parentage without crossing families", () => {
   const data = {
     persons: [
@@ -239,55 +290,202 @@ test("unions permit multiple partners over time but reject duplicate pair and an
   );
 });
 
-test("a supplementary partner stays in the founder's partner tier and never creates parentage", () => {
+test("legacy supplementary union markers stay readable but cannot be written as unions", () => {
   const data = {
+    rootPersonId: "husband",
     persons: [
       { ...p("wife", "a", "1950-01-01"), gender: "female" },
+      { ...p("wife-two", "a", "1952-01-01"), gender: "female" },
       { ...p("husband", "a", "1948-01-01"), gender: "male" },
       { ...p("supplement", "a", "1954-01-01"), gender: "female" },
+      { ...p("supplement-two", "a", "1956-01-01"), gender: "female" },
       p("child", "a", "1980-01-01"),
+      p("child-two", "a", "1982-01-01"),
       p("unrelated"),
     ],
-    unions: [union("wife", "husband")],
-    parentLinks: [link("wife", "child"), link("husband", "child")],
+    unions: [union("wife", "husband"), union("wife-two", "husband")],
+    parentLinks: [
+      link("supplement", "child"),
+      link("husband", "child"),
+      link("supplement-two", "child-two"),
+      link("husband", "child-two"),
+    ],
   };
   const supplementary = union("husband", "supplement", {
     role: "supplementary",
     introducedById: "wife",
     supplementNote: "Présentée par la première épouse.",
   });
-  assert.equal(validateUnion(data, supplementary), true);
+  rejects(() => validateUnion(data, supplementary), "UNION_PRESENTATION_SEPARATE");
   rejects(
-    () => validateUnion(data, { ...supplementary, introducedById: "unrelated" }),
-    "UNION_INTRODUCER",
+    () => validateUnion(data, { ...union("husband", "supplement"), introducedById: "wife" }),
+    "UNION_PRESENTATION_SEPARATE",
   );
+  rejects(
+    () => validateUnion(data, union("child", "wife-two", {
+      role: "supplementary",
+      introducedById: "wife",
+    })),
+    "UNION_PRESENTATION_SEPARATE",
+  );
+  const secondSupplementary = union("husband", "supplement-two", {
+    role: "supplementary",
+    introducedById: "wife-two",
+  });
+  rejects(() => validateUnion(data, secondSupplementary), "UNION_PRESENTATION_SEPARATE");
 
   const result = layoutTree({
     ...data,
-    unions: [...data.unions, supplementary],
-    rootPersonId: "wife",
+    unions: [...data.unions, supplementary, secondSupplementary],
+    rootPersonId: "husband",
   });
   const nodes = new Map(result.nodes.map(node => [node.personId, node]));
   const parentEdges = result.edges.filter(edge => edge.type === "parent");
   assert.deepEqual(
     parentEdges.map(edge => edge.source).sort(),
-    ["husband", "wife"],
+    ["husband", "husband", "supplement", "supplement-two"],
   );
   assert.equal(nodes.get("wife").generation, nodes.get("husband").generation);
   assert.equal(nodes.get("husband").generation, nodes.get("supplement").generation);
   assert.equal(nodes.get("child").generation, nodes.get("wife").generation + 1);
-  assert.equal(nodes.get("husband").y - nodes.get("wife").y, TREE_ROW_PITCH);
-  assert.equal(nodes.get("supplement").y - nodes.get("wife").y, TREE_ROW_PITCH);
-  assert.equal(nodes.get("child").y - nodes.get("husband").y, TREE_ROW_PITCH);
-  assert.ok(nodes.get("wife").y < nodes.get("husband").y);
-  assert.equal(nodes.get("wife").isLineage, true);
-  assert.equal(nodes.get("husband").isPartner, true);
+  assert.equal(nodes.get("wife").y, nodes.get("supplement").y);
+  assert.equal(nodes.get("wife-two").y, nodes.get("supplement-two").y);
+  assert.equal(
+    Math.abs(nodes.get("wife").x - nodes.get("supplement").x),
+    TREE_CARD_WIDTH + 72,
+  );
+  assert.equal(
+    Math.abs(nodes.get("wife-two").x - nodes.get("supplement-two").x),
+    TREE_CARD_WIDTH + 72,
+  );
+  assert.equal(nodes.get("child").y - nodes.get("wife").y, TREE_ROW_PITCH);
+  assert.ok(nodes.get("husband").y < nodes.get("wife").y);
+  assert.equal(nodes.get("husband").isLineage, true);
+  assert.equal(nodes.get("wife").isPartner, true);
   assert.equal(nodes.get("supplement").isPartner, true);
-  assert.deepEqual(nodes.get("husband").unions.map(item => item.number), [1, 2]);
+  assert.deepEqual(nodes.get("husband").unions.map(item => item.number), [1, 2, 3, 4]);
   const unions = result.edges.filter(edge => edge.type === "union");
-  assert.equal(new Set(unions.map(edge => edge.slot)).size, 2);
+  assert.equal(new Set(unions.map(edge => edge.slot)).size, 4);
   assert.equal(unions.find(edge => edge.source === "wife" || edge.target === "wife").number, 1);
   assert.ok(unions.some(edge => edge.role === "supplementary" && edge.introducedById === "wife"));
+  const introductions = unions.filter(edge => edge.role === "supplementary");
+  assert.deepEqual(
+    introductions.map(edge => [edge.introducedById, edge.introducedPartnerId]).sort(),
+    [["wife", "supplement"], ["wife-two", "supplement-two"]],
+  );
+  assert.ok(nodes.get("supplement").unions.some(item =>
+    item.role === "supplementary" &&
+    item.introducedById === "wife" &&
+    item.introducedPartnerId === "supplement",
+  ));
+  assert.ok(nodes.get("supplement-two").unions.some(item =>
+    item.role === "supplementary" &&
+    item.introducedById === "wife-two" &&
+    item.introducedPartnerId === "supplement-two",
+  ));
+
+  const descendantSupplement = union("child", "descendant-partner", {
+    role: "supplementary",
+    introducedById: "wife",
+  });
+  const descendantLayout = layoutTree({
+    ...data,
+    persons: [...data.persons, p("descendant-partner")],
+    unions: [...data.unions, supplementary, secondSupplementary, descendantSupplement],
+    rootPersonId: "husband",
+  });
+  const descendantEdge = descendantLayout.edges.find(edge => edge.id === descendantSupplement.id);
+  assert.equal(descendantEdge.role, "primary");
+  assert.equal(descendantEdge.introducedById, "");
+});
+
+test("a supplementary introduction is an independent root-partner link with a childless presenter", () => {
+  const data = {
+    rootPersonId: "founder",
+    persons: [
+      { ...p("founder"), gender: "male" },
+      { ...p("presenter-a"), gender: "female" },
+      { ...p("presenter-b"), gender: "female" },
+      { ...p("presented"), gender: "female" },
+      { ...p("male-partner"), gender: "male" },
+      p("child"),
+      p("unrelated"),
+    ],
+    unions: [
+      union("founder", "presenter-a"),
+      union("founder", "presenter-b"),
+      union("founder", "presented"),
+      union("founder", "male-partner"),
+    ],
+    parentLinks: [link("presented", "child")],
+    supplementaryIntroductions: [],
+  };
+  const introduction = {
+    id: "presentation-a",
+    familyId: "a",
+    presenterPersonId: "presenter-a",
+    presentedPersonId: "presented",
+  };
+  assert.equal(validateSupplementaryIntroduction(data, introduction), true);
+  assert.deepEqual(data.parentLinks.map(item => item.parentId), ["presented"]);
+  assert.equal(data.unions.length, 4);
+
+  rejects(
+    () => validateSupplementaryIntroduction(data, { ...introduction, presenterPersonId: "presenter-b", presentedPersonId: "unrelated" }),
+    "SUPPLEMENTARY_INTRODUCTION_ROOT_PARTNERS",
+  );
+  rejects(
+    () => validateSupplementaryIntroduction(data, { ...introduction, presenterPersonId: "founder" }),
+    "SUPPLEMENTARY_INTRODUCTION_ROOT_PARTNERS",
+  );
+  rejects(
+    () => validateSupplementaryIntroduction(data, { ...introduction, presenterPersonId: "male-partner" }),
+    "SUPPLEMENTARY_INTRODUCTION_GENDER",
+  );
+  rejects(
+    () => validateSupplementaryIntroduction(data, { ...introduction, presenterPersonId: "presented" }),
+    "SUPPLEMENTARY_INTRODUCTION_PEOPLE",
+  );
+  rejects(
+    () => validateSupplementaryIntroduction(data, { ...introduction, familyId: "b" }),
+    "FAMILY_REFERENCE",
+  );
+  data.supplementaryIntroductions.push(introduction);
+  rejects(
+    () => validateSupplementaryIntroduction(data, { ...introduction, id: "duplicate", presenterPersonId: "presenter-b" }),
+    "DUPLICATE_SUPPLEMENTARY_INTRODUCTION",
+  );
+
+  const result = layoutTree({ ...data, rootPersonId: "founder" });
+  const nodes = new Map(result.nodes.map(node => [node.personId, node]));
+  assert.equal(nodes.get("presented").isPartner, true);
+  assert.equal(nodes.get("presenter-a").isPartner, true);
+  assert.equal(nodes.get("presented").unions[0].role, "supplementary");
+  assert.equal(nodes.get("presented").unions[0].introducedById, "presenter-a");
+  assert.equal(
+    Math.abs(nodes.get("presenter-a").x - nodes.get("presented").x),
+    TREE_CARD_WIDTH + 72,
+  );
+  assert.equal(result.edges.filter(edge => edge.type === "union").length, 4);
+  assert.equal(result.edges.filter(edge => edge.type === "parent").length, 1);
+});
+
+test("public trees expose a presentation only when both root partners are published", () => {
+  const family = { id: "a", name: "Famille", isPublic: true, publicSlug: "famille", rootPersonId: "founder" };
+  const persons = [
+    { ...p("founder"), isPublic: true },
+    { ...p("presenter"), isPublic: true },
+    { ...p("presented"), isPublic: false },
+  ];
+  const data = {
+    persons,
+    unions: [union("founder", "presenter"), union("founder", "presented")],
+    parentLinks: [],
+    supplementaryIntroductions: [{ id: "presentation", familyId: "a", presenterPersonId: "presenter", presentedPersonId: "presented" }],
+  };
+  assert.deepEqual(publicTree(family, data).supplementaryIntroductions, []);
+  persons[2].isPublic = true;
+  assert.deepEqual(publicTree(family, data).supplementaryIntroductions, data.supplementaryIntroductions);
 });
 
 test("the family origin is alone above partners and all descendant branches stay with their lineage parent", () => {

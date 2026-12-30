@@ -94,6 +94,15 @@ export const parentSchema = z
     kind: z.enum(["biological", "adoptive", "guardian"]),
   })
   .strict();
+export const twinLinkSchema = z
+  .object({ personIds: z.array(id).length(2) })
+  .strict();
+export const supplementaryIntroductionSchema = z
+  .object({
+    presentedPersonId: id,
+    presenterPersonId: id,
+  })
+  .strict();
 export const unionSchema = z
   .object({
     partnerIds: z.array(id).length(2),
@@ -106,9 +115,6 @@ export const unionSchema = z
     ]),
     startDate: date.optional(),
     endDate: date.optional(),
-    role: z.enum(["primary", "supplementary"]).optional(),
-    introducedById: z.union([id, z.literal("")]).optional(),
-    supplementNote: text(600).optional(),
   })
   .strict();
 export const storySchema = z

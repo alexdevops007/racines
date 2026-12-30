@@ -32,6 +32,7 @@ import {
   Move,
   Sprout,
   Printer,
+  UsersRound,
   ChevronLeft,
   ChevronRight,
   X,
@@ -42,6 +43,8 @@ const props = defineProps<{
   familyName?: string;
   unions: any[];
   parentLinks: any[];
+  twinLinks?: any[];
+  supplementaryIntroductions?: any[];
   rootPersonId?: string;
   search: string;
   photoUrl: (p: any) => string;
@@ -114,6 +117,18 @@ const treeParentLinks = computed(() =>
       treePersonIds.value.has(relationship.childId),
   ),
 );
+const treeTwinLinks = computed(() =>
+  (props.twinLinks || []).filter(
+    (link) => link.personIds?.length === 2 && link.personIds.every((id: string) => treePersonIds.value.has(id)),
+  ),
+);
+const treeSupplementaryIntroductions = computed(() =>
+  (props.supplementaryIntroductions || []).filter(
+    (introduction) =>
+      treePersonIds.value.has(introduction.presenterPersonId) &&
+      treePersonIds.value.has(introduction.presentedPersonId),
+  ),
+);
 const activeRootId = computed(() =>
   lineageActive.value ? props.lineagePersonId : props.rootPersonId,
 );
@@ -122,6 +137,8 @@ const graph = computed(() =>
     persons: treePersons.value,
     unions: treeUnions.value,
     parentLinks: treeParentLinks.value,
+    twinLinks: treeTwinLinks.value,
+    supplementaryIntroductions: treeSupplementaryIntroductions.value,
     rootPersonId: activeRootId.value,
   }),
 );
@@ -166,11 +183,34 @@ function nodeDescription(node: any) {
     : node.isLineage
       ? t("Membre de la lignée")
       : "";
-  return [t("Voir la fiche"), personName(people.value[node.personId]), gender, role]
+  const introducer = introducedByName(node);
+  const introducedBy = introducer ? t("Présentée par {name}", { name: introducer }) : "";
+  const twins = twinNames(node);
+  const twinDescription = twins ? t("Jumeau / jumelle de {name}", { name: twins }) : "";
+  return [t("Voir la fiche"), personName(people.value[node.personId]), gender, role, introducedBy, twinDescription]
     .filter(Boolean)
     .join(" · ");
 }
+function twinNames(node: any) {
+  return (node.twinPersonIds || [])
+    .map((id: string) => people.value[id])
+    .filter(Boolean)
+    .map((person: any) => personName(person))
+    .join(", ");
+}
+function introducedByName(node: any) {
+  const introduction = node.unions?.find(
+    (union: any) =>
+      union.role === "supplementary" &&
+      union.introducedPartnerId === node.personId &&
+      union.introducedById,
+  );
+  return introduction ? personName(people.value[introduction.introducedById]) : "";
+}
 const unionEdges = computed(() => graph.value.edges.filter((edge: any) => edge.type === "union"));
+const supplementaryIntroductions = computed(() =>
+  unionEdges.value.filter((edge: any) => edge.role === "supplementary" && edge.introducedById && edge.introducedPartnerId),
+);
 const parentKinds = computed(() => [...new Set(graph.value.edges.filter((edge: any) => edge.type === "parent").map((edge: any) => edge.kind || "biological"))]);
 const unionStatuses = computed(() => [...new Set(unionEdges.value.map((edge: any) => edge.status || "partnered"))]);
 const visibleNodes = computed(() =>
@@ -373,6 +413,7 @@ async function printTree() {
     persons: treePersons.value,
     nodes: visibleNodes.value,
     edges: visibleEdges.value,
+    twinLinks: treeTwinLinks.value,
     rootPersonId: activeRootId.value,
     translate: t,
   });
@@ -742,6 +783,7 @@ function dragEnd() {
               [genderClass(node.gender)]: true,
               'node-partner': node.isPartner,
               'node-lineage': node.isLineage,
+              'node-has-twin': Boolean(node.twinPersonIds?.length),
             }"
             :style="{ left: node.x + 'px', top: node.y + 'px' }"
             :aria-label="nodeDescription(node)"
@@ -752,6 +794,12 @@ function dragEnd() {
               ><Sprout :size="11" />
               {{ lineagePerson ? t("Personne recherchée") : t("À l’origine de l’arbre") }}</span
             >
+            <span
+              v-if="node.twinPersonIds?.length"
+              class="node-twin-marker"
+              :title="t('Jumeau / jumelle de {name}', { name: twinNames(node) })"
+              aria-hidden="true"
+            ><UsersRound :size="14" /><span>×2</span></span>
             <div class="node-person">
               <Portrait
                 :person="people[node.personId]"
@@ -770,12 +818,20 @@ function dragEnd() {
               </span>
               <span v-else-if="node.isLineage" class="node-lineage-tag">{{ t("Membre de la lignée") }}</span>
             </div>
+            <div
+              v-if="introducedByName(node)"
+              class="node-introduction"
+              :title="t('Présentée par {name}', { name: introducedByName(node) })"
+            >
+              <span aria-hidden="true">↖</span>
+              <span>{{ t("Présentée par {name}", { name: introducedByName(node) }) }}</span>
+            </div>
             <div v-if="node.unions?.length" class="node-union-tags">
               <span
                 v-for="relationship in node.unions"
                 :key="relationship.id"
                 class="node-union-tag"
-                :title="`${t(unionStatusKey(relationship.status))}${relationship.role === 'supplementary' ? ` · ${t('Union suppléante')}` : ''}`"
+                :title="t(unionStatusKey(relationship.status))"
                 :style="{ '--union-ink': unionColor(relationship.slot) }"
               >U{{ relationship.number }} · {{ t(unionStatusKey(relationship.status)) }}</span>
             </div>
@@ -800,6 +856,16 @@ function dragEnd() {
             <span class="tree-key-person is-partner"><i />{{ t("Compagne ou compagnon · hors lignée directe") }}</span>
             <span class="tree-key-person is-lineage"><i />{{ t("Membre de la lignée") }}</span>
           </div>
+        </section>
+        <section v-if="treeTwinLinks.length">
+          <h3>{{ t("Jumeaux / jumelles") }}</h3>
+          <div class="tree-union-key-list">
+            <span v-for="link in treeTwinLinks" :key="link.id">
+              <UsersRound :size="14" aria-hidden="true" />
+              {{ personName(people[link.personIds[0]]) }} + {{ personName(people[link.personIds[1]]) }}
+            </span>
+          </div>
+          <p class="tree-key-note">{{ t("Ces liens sont déclarés manuellement et ne sont jamais déduits des dates de naissance.") }}</p>
         </section>
         <section>
           <h3>{{ t("Filiations") }}</h3>
@@ -835,10 +901,18 @@ function dragEnd() {
               <i :style="{ backgroundColor: unionColor(edge.slot) }">U{{ edge.number }}</i>
               {{ personName(people[edge.source]) }} + {{ personName(people[edge.target]) }}
               · {{ t(unionStatusKey(edge.status)) }}
-              <template v-if="edge.role === 'supplementary' && edge.introducedById"> · {{ t("Suppléance présentée par {name}", { name: personName(people[edge.introducedById]) }) }}</template>
             </span>
           </div>
           <p class="tree-key-note">{{ t("La couleur de l’union se prolonge dans sa branche de descendance.") }}</p>
+        </section>
+        <section v-if="supplementaryIntroductions.length">
+          <h3>{{ t("Présentations au patriarche") }}</h3>
+          <div class="tree-union-key-list">
+            <span v-for="edge in supplementaryIntroductions" :key="edge.id">
+              {{ personName(people[edge.introducedById || ""]) }} <b aria-hidden="true">→</b> {{ personName(people[edge.introducedPartnerId || ""]) }}
+            </span>
+          </div>
+          <p class="tree-key-note">{{ t("La flèche montre qui a présenté la partenaire au patriarche ; elle ne représente pas une filiation.") }}</p>
         </section>
       </div>
     </details>
@@ -846,6 +920,8 @@ function dragEnd() {
       <div class="tree-legend">
         <span><i class="legend-parent" />{{ t("Filiation") }}</span
         ><span><i class="legend-union" />{{ t("Union") }}</span
+        ><span v-if="treeTwinLinks.length"><UsersRound :size="14" />{{ t("Jumeaux / jumelles") }}</span
+        ><span v-if="supplementaryIntroductions.length"><i class="legend-introduction" />{{ t("Présentation") }}</span
         ><span class="tree-help"
           ><Move :size="13" />{{ t("Déplacez-vous dans l’arbre") }}</span
         >

@@ -198,3 +198,73 @@ Une seconde passe regroupe les fiches dont les rectangles se recouvrent vertical
 | --- | --- |
 | Domaine | `npm test` : **33/33 réussis**. Les tests couvrent le parent avec partenaire, l’enfant relié à un seul parent, le descendant du parent avec partenaire et une marge de 72 px entre les fiches susceptibles de se chevaucher dans l’arbre synthétique de 76 personnes. |
 | Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |
+
+## Flèche de présentation des partenaires suppléantes — 30 décembre 2026
+
+La carte de chaque partenaire présentée par une compagne du patriarche indique maintenant « Présentée par [nom] » avec une flèche directionnelle. La présentatrice et la suppléante sont regroupées côte à côte dans la rangée sous l’origine, même si la suppléante a une branche de descendants plus large. La largeur réservée aux sous-arbres n’est pas réduite. La légende dans l’arbre et le PDF expliquent explicitement que la flèche représente une présentation au sein de l’union, pas une filiation. Le détail de chaque relation reste également consultable dans la légende textuelle. Deux présentations issues de deux compagnes différentes sont couvertes par le test ; chaque flèche cible la bonne personne et aucune filiation n’est ajoutée.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **33/33 réussis**, dont les deux présentations suppléantes adjacentes à leur présentatrice et l’absence de filiation implicite. |
+| Frontend | `npm run typecheck` réussi. `npm run build:live` réussi en **7,01 s** ; l’avertissement Nuxt `NUXT_B2010` sur les métadonnées statiques demeure non bloquant. `git diff --check` réussi. |
+| Recette navigateur | Non effectuée dans cette passe : aucun navigateur local pilotable n’était disponible. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |
+
+## Repère explicite des jumeaux et jumelles — 30 décembre 2026
+
+La famille peut déclarer une paire depuis la fiche de l’un des enfants : **Ses jumeaux / jumelles** → **+** → choisir l’autre personne → **Enregistrer le lien**. Les deux cartes affichent `×2`; les noms apparaissent dans les descriptions accessibles, la légende de l’arbre et l’impression PDF. L’association est symétrique et modifiable depuis l’une ou l’autre fiche. Elle ne crée ni ne change de filiation et ne dépend pas des dates, de la mère ou d’un parent commun. La page publique reçoit l’association uniquement si les deux personnes sont publiées.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **34/34 réussis**. La gémellité requiert une paire explicite, fonctionne avec des mères différentes, et n’altère ni les arêtes parent-enfant ni les coordonnées des fiches. Les paires inversées, personnes identiques et références inter-familles sont refusées. |
+| API | `npm run test:api:memory` : **31/31 réussis**. Création/suppression limitée au rôle éditeur, rejet des liens dupliqués et des références inter-familles ; l’arbre public ne renvoie la paire que lorsque les deux fiches sont visibles. Le test utilise le double en mémoire, pas un MongoDB de production. |
+| Frontend | `npm run typecheck` réussi. `npm run build:live` réussi en 3,82 s ; Nuxt a signalé l’avertissement existant `NUXT_B2010` sur les métadonnées du plugin composants et un avertissement `css.devSourcemap` déprécié. `git diff --check` réussi. |
+| Recette navigateur | Non effectuée dans cette passe. Le formulaire, les cartes, la légende et l’impression compilent ; le parcours mobile réel reste à vérifier visuellement. |
+| Famille réelle et déploiement | Aucune fiche familiale réelle consultée ou modifiée ; aucun déploiement effectué. |
+
+## Présentation des suppléantes limitée aux unions du patriarche — 30 décembre 2026
+
+Le choix « Présentée par » est maintenant disponible uniquement pour une union où l’un des partenaires est la personne à l’origine de l’arbre. La personne présentatrice doit déjà être l’autre partenaire d’une union explicite avec cette racine. Le patriarche et la personne concernée sont exclus. Les unions des descendants ne peuvent pas porter le rôle de suppléance ; les anciens marqueurs hors racine sont rendus comme des unions principales sans flèche. Les couleurs de l’union d’origine continuent de se transmettre à sa descendance, conformément aux règles de couleur des lignées.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **34/34 réussis**. Présentatrice racine refusée, présentation par une autre partenaire acceptée, suppléance non-racine refusée, marqueurs legacy non-racine sans flèche. |
+| API | `npm run test:api:memory` : **31/31 réussis**. POST de suppléance hors racine et patriarche présenté comme introducer refusés ; aucun lien de filiation implicite. Double en mémoire, sans test de persistance MongoDB. |
+| Frontend | `npm run typecheck` réussi. `npm run build:live` réussi en **3,81 s** ; avertissement Nuxt non bloquant `NUXT_B2010` sur les métadonnées statiques. `git diff --check` vérifié après mise à jour des notes. |
+| Recette navigateur | Non effectuée dans cette passe ; formulaire, affichage de l’arbre et PDF sont compilés mais pas vérifiés visuellement. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |
+
+## Parcours depuis la fiche de la personne présentée — 30 décembre 2026
+
+La capture montrait l’ouverture du formulaire depuis la fiche de Marie Nzabi avec « Personne à relier » encore vide. Dans ce contexte, l’option « Union suppléante » ne pouvait pas apparaître. Le formulaire la révèle maintenant dès que le patriarche est choisi comme partenaire de Marie Nzabi ; une aide visible avant ce choix explique l’étape. Les personnes de la lignée restent exclues comme partenaires cibles d’une suppléance. Après le choix de la racine, « Présentée par » propose Ahono Marie si son union avec la racine est enregistrée, et exclut la racine ainsi que Marie Nzabi.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Frontend | `npm run typecheck` réussi. `npm run build:live` réussi en **3,71 s** ; avertissement Nuxt non bloquant `NUXT_B2010` inchangé. |
+| Contrôle du dépôt | `git diff --check` réussi. |
+| Recette navigateur | Le parcours est corrigé dans le code, mais pas rejoué dans Firefox/Chromium connecté à la famille réelle. |
+| Famille réelle et déploiement | Aucune donnée réelle modifiée et aucun déploiement effectué. |
+
+## Recherche rapide de la personne à relier — 30 décembre 2026
+
+Le formulaire « Tisser un lien familial » dispose maintenant d’un champ de recherche placé au-dessus du sélecteur « Personne à relier ». Il filtre immédiatement les personnes par nom ou prénom, sans distinction de casse ni d’accents. La sélection reste dans la liste même si l’utilisateur poursuit sa recherche ; l’absence de résultat est signalée par une annonce de statut accessible. Le contrôle est natif, utilisable au clavier et réinitialisé à l’ouverture ou à la fermeture du formulaire.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Frontend | `npm run typecheck` réussi. `npm run build:live` réussi en **3,49 s** ; avertissement Nuxt non bloquant `NUXT_B2010` inchangé. |
+| Contrôle du dépôt | `git diff --check` réussi. |
+| Recette navigateur | Non effectuée dans cette passe ; l’affichage et la saisie mobile ne sont pas vérifiés visuellement. |
+| Famille réelle et déploiement | Aucune donnée réelle modifiée et aucun déploiement effectué. |
+
+## Présentation autonome entre partenaires de la racine — 30 décembre 2026
+
+L’ancien parcours qui demandait de choisir le patriarche dans « Personne à relier » est supprimé. Depuis la fiche de la femme présentée, « Présentation au patriarche » permet maintenant de choisir une autre femme directement unie à la racine, à condition qu’aucun lien parent-enfant ne la déclare déjà parent. La relation est stockée dans sa propre collection et n’écrit ni union ni filiation. Elle reste limitée à deux femmes partenaires de la racine, s’affiche sur la fiche, dans l’arbre et dans la légende PDF, et peut être modifiée ou supprimée. La recherche déjà présente dans « Tisser un lien familial » reste disponible pour les relations parent-enfant et les unions.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **36/36 réussis**, dont la validation des deux femmes partenaires de la racine, de la présentatrice sans enfant, des doublons et des limites famille/racine. |
+| API | `npm run test:api:memory` : **32/32 réussis**, avec le serveur HTTP local autorisé. Création, édition, suppression, permissions, rejet des champs legacy dans une union et absence de filiation implicite vérifiés. MongoDB réel non testé. |
+| Frontend | `npm run typecheck` réussi. `npm run build:live` réussi après correction d’une balise Vue mal fermée ; avertissements Nuxt `NUXT_B2010` et `css.devSourcemap` non bloquants. |
+| Contrôle du dépôt | `git diff --check` réussi. |
+| Recette navigateur | Non effectuée dans cette passe ; l’interaction et l’espacement visuel n’ont pas été vérifiés dans un navigateur connecté. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |

@@ -42,6 +42,7 @@ import {
   CircleDot,
   HeartPulse,
   Ribbon,
+  UsersRound,
 } from "lucide-vue-next";
 import {
   personName,
@@ -50,6 +51,7 @@ import {
   layoutTree,
   getFamilyMemberStats,
 } from "@racines/domain";
+import type { Person } from "@racines/domain";
 const i18n = useAppLocale();
 const { initializeLocale, intlLocale, locale, localePath, t } = i18n;
 initializeLocale();
@@ -76,6 +78,8 @@ const {
   persons,
   unions,
   parentLinks,
+  twinLinks,
+  supplementaryIntroductions,
   stories,
   media,
   members,
@@ -158,6 +162,7 @@ const selectedId = ref("");
 const detailOpen = ref(false);
 const modal = ref("");
 const form = ref<Record<string, any>>({});
+const relationPersonSearch = ref("");
 const formError = ref("");
 const busy = ref(false);
 const editId = ref("");
@@ -171,6 +176,12 @@ const authForm = ref({ email: "", password: "", name: "" });
 const showAuthPassword = ref(false);
 const authError = ref("");
 const galleryItem = ref<any>(null);
+watch(
+  () => modal.value,
+  (value) => {
+    if (value !== "relation") relationPersonSearch.value = "";
+  },
+);
 watch(() => user.value?.id, () => {
   authForm.value.password = "";
   showAuthPassword.value = false;
@@ -196,6 +207,8 @@ const fullGraph = computed(() => layoutTree({
   persons: persons.value,
   unions: unions.value,
   parentLinks: parentLinks.value,
+  twinLinks: twinLinks.value,
+  supplementaryIntroductions: supplementaryIntroductions.value,
   rootPersonId: family.value?.rootPersonId,
 }));
 const generations = computed(() => fullGraph.value.nodes.reduce(
@@ -252,11 +265,31 @@ const childRelations = computed(() =>
     .filter((r) => r.person)
     .sort((a, b) => compareByBirth(a.person, b.person)),
 );
+const twinRelations = computed(() =>
+  twinLinks.value
+    .filter((link) => link.personIds.includes(selectedId.value))
+    .map((link) => ({
+      link,
+      person: persons.value.find((person) => person.id === link.personIds.find((id) => id !== selectedId.value))!,
+    }))
+    .filter((relation) => relation.person),
+);
+const twinCandidates = computed(() => {
+  const linkedIds = new Set(twinRelations.value.map((relation) => relation.person.id));
+  return persons.value.filter((person) => person.id !== selectedId.value && !linkedIds.has(person.id));
+});
 const partnerRelations = computed(() =>
   unions.value
     .filter((u) => u.partnerIds.includes(selectedId.value))
     .map((u) => ({
-      union: u,
+      union: (() => {
+        const visual = fullGraph.value.edges.find((edge) => edge.type === "union" && edge.id === u.id);
+        return {
+          ...u,
+          role: visual?.role || "primary",
+          introducedById: visual?.introducedById || "",
+        };
+      })(),
       person: persons.value.find(
         (p) =>
           p.id === u.partnerIds.find((id: string) => id !== selectedId.value),
@@ -264,17 +297,53 @@ const partnerRelations = computed(() =>
     }))
     .filter((r) => r.person),
 );
-const supplementaryIntroducers = computed(() => {
-  const endpoints = [selectedId.value, form.value.personId].filter(Boolean);
-  return persons.value.filter((person) =>
-    person.id !== selectedId.value &&
-    person.id !== form.value.personId &&
-    unions.value.some((union) =>
-      union.id !== editId.value &&
-      union.partnerIds.includes(person.id) &&
-      union.partnerIds.some((id: string) => endpoints.includes(id)),
-    ),
+const selectedPresentation = computed(() =>
+  supplementaryIntroductions.value.find(
+    (introduction) => introduction.presentedPersonId === selectedId.value,
+  ),
+);
+const isSelectedRootPartner = computed(() => {
+  const rootId = family.value?.rootPersonId;
+  return Boolean(rootId && selectedPerson.value?.gender === "female" && selectedId.value !== rootId && unions.value.some(
+    (union) => union.partnerIds.includes(rootId) && union.partnerIds.includes(selectedId.value),
+  ));
+});
+const supplementaryPresenterCandidates = computed(() => {
+  if (!isSelectedRootPartner.value) return [];
+  const rootId = family.value?.rootPersonId;
+  const currentPresenterId = selectedPresentation.value?.presenterPersonId;
+  const partnerIds = new Set(
+    unions.value
+      .filter((union) => rootId && union.partnerIds.includes(rootId))
+      .map((union) => union.partnerIds.find((id) => id !== rootId))
+      .filter((id): id is string => Boolean(id) && id !== selectedId.value),
   );
+  return persons.value
+    .filter((person) => person.gender === "female" && partnerIds.has(person.id))
+    .filter((person) => person.id === currentPresenterId || !parentLinks.value.some((link) => link.parentId === person.id))
+    .sort((a, b) => personName(a).localeCompare(personName(b), intlLocale.value));
+});
+const selectedPresenter = computed(() =>
+  persons.value.find((person) => person.id === selectedPresentation.value?.presenterPersonId),
+);
+const relationPersonCandidates = computed(() => {
+  const query = relationPersonSearch.value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase(intlLocale.value)
+    .trim();
+  return persons.value
+    .filter((person) => person.id !== selectedId.value)
+    .filter((person) =>
+      person.id === form.value.personId ||
+      !query ||
+      personName(person)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase(intlLocale.value)
+        .includes(query),
+    )
+    .sort((a, b) => personName(a).localeCompare(personName(b), intlLocale.value));
 });
 const roleNames = computed<Record<string, string>>(() => ({
   admin: t("Administrateur"),
@@ -393,6 +462,7 @@ function openModal(name: string, data?: any) {
     editId.value = data?.id || "";
   }
   if (name === "relation") {
+    relationPersonSearch.value = "";
     form.value = {
       type: data?.type || "parent",
       personId: data?.person.id || "",
@@ -401,12 +471,14 @@ function openModal(name: string, data?: any) {
       status: data?.union?.status || "married",
       startDate: data?.union?.startDate || "",
       endDate: data?.union?.endDate || "",
-      role: data?.union?.role || "primary",
-      introducedById: data?.union?.introducedById || "",
-      supplementNote: data?.union?.supplementNote || "",
     };
     editId.value = data?.link?.id || data?.union?.id || "";
   }
+  if (name === "presentation") {
+    form.value = { presenterPersonId: data?.presenterPersonId || "" };
+    editId.value = data?.id || "";
+  }
+  if (name === "twin") form.value = { twinPersonId: "" };
   if (name === "story") {
     form.value = {
       title: "",
@@ -440,6 +512,7 @@ function addChild() {
 function closeModal() {
   if (!busy.value) {
     modal.value = "";
+    relationPersonSearch.value = "";
     formError.value = "";
     if (uploadPreview.value) URL.revokeObjectURL(uploadPreview.value);
     uploadPreview.value = "";
@@ -499,7 +572,7 @@ async function submitPerson() {
 }
 async function submitRelation() {
   await perform(async () => {
-    const { type, personId, kind, partnerIds, status, startDate, endDate, role, introducedById, supplementNote } = form.value;
+    const { type, personId, kind, partnerIds, status, startDate, endDate } = form.value;
     if (!personId)
       throw new Error(t("Choisissez une personne à relier."));
     const id = editId.value || undefined;
@@ -511,9 +584,6 @@ async function submitRelation() {
         status,
         startDate,
         endDate,
-        role,
-        introducedById: role === "supplementary" ? introducedById : "",
-        supplementNote: role === "supplementary" ? supplementNote : "",
       }, id);
       return;
     }
@@ -523,6 +593,20 @@ async function submitRelation() {
       kind,
     }, id);
   });
+}
+async function submitSupplementaryIntroduction() {
+  await perform(async () => {
+    if (!form.value.presenterPersonId)
+      throw new Error(t("Choisissez la partenaire qui a présenté {name}.", { name: personName(selectedPerson.value) }));
+    await app.saveSupplementaryIntroduction(
+      selectedId.value,
+      form.value.presenterPersonId,
+      editId.value || undefined,
+    );
+  });
+}
+async function submitTwinLink() {
+  await perform(() => app.saveTwinLink(selectedId.value, form.value.twinPersonId));
 }
 async function submitStory() {
   await perform(() =>
@@ -592,6 +676,10 @@ async function confirmAction() {
     if (type === "member") await app.deleteMember(id);
     if (type === "union" || type === "parent")
       await app.removeRelation(type, id);
+    if (type === "twin-link")
+      await app.removeRelation("twin-link", id);
+    if (type === "supplementary-introduction")
+      await app.removeRelation("supplementary-introduction", id);
     if (type === "reset") await app.resetDemo();
   });
 }
@@ -1074,6 +1162,8 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
               :persons="persons"
               :unions="unions"
               :parent-links="parentLinks"
+              :twin-links="twinLinks"
+              :supplementary-introductions="supplementaryIntroductions"
               :root-person-id="family?.rootPersonId"
               :search="search"
               :highlight-person-ids="finderPersonIds"
@@ -1713,6 +1803,33 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
     </section>
     <section class="profile-section">
       <h3>
+        {{ t("Ses jumeaux / jumelles") }} <span>{{ twinRelations.length }}</span><button
+          v-if="canEdit"
+          class="icon-btn"
+          :aria-label="t('Ajouter un lien de jumeaux')"
+          @click="openModal('twin')"
+        >
+          <Plus :size="17" />
+        </button>
+      </h3>
+      <p v-if="!twinRelations.length" class="small-empty">
+        {{ t("Aucun lien de jumeaux n’est renseigné.") }}
+      </p>
+      <div v-for="item in twinRelations" :key="item.link.id" class="relative-row">
+        <button @click="selectedId = item.person.id">
+          <Portrait :person="item.person" :src="app.photoUrl(item.person)" />
+          <span><strong>{{ personName(item.person) }}</strong><small>{{ t("Jumeau / jumelle") }}</small></span>
+        </button>
+        <button
+          v-if="canEdit"
+          class="icon-btn"
+          :aria-label="t('Retirer le lien de jumeaux avec {name}', { name: personName(item.person) })"
+          @click="openModal('confirm', { type: 'twin-link', id: item.link.id, label: 'ce lien de jumeaux' })"
+        ><X :size="15" /></button>
+      </div>
+    </section>
+    <section class="profile-section">
+      <h3>
         {{ t("Ses unions") }} <span>{{ partnerRelations.length }}</span>
       </h3>
       <p v-if="!partnerRelations.length" class="small-empty">
@@ -1735,7 +1852,7 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
                 item.union.startDate
                   ? " · " + item.union.startDate.slice(0, 4)
                   : ""
-              }}{{ item.union.role === "supplementary" ? " · " + t("Suppléante") : "" }}{{ item.union.introducedById ? " · " + t("Présentée par {name}", { name: personName(persons.find((person) => person.id === item.union.introducedById)) }) : "" }}</small
+              }}</small
             ></span
           ></button
         ><button
@@ -1761,6 +1878,43 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
           <X :size="15" />
         </button>
       </div>
+    </section>
+    <section v-if="isSelectedRootPartner" class="profile-section">
+      <h3>{{ t("Présentation au patriarche") }}</h3>
+      <div v-if="selectedPresentation && selectedPresenter" class="relative-row">
+        <button @click="selectedId = selectedPresenter.id">
+          <Portrait :person="selectedPresenter" :src="app.photoUrl(selectedPresenter)" />
+          <span>
+            <strong>{{ personName(selectedPresenter) }}</strong>
+            <small>{{ t("Présentée par {name}", { name: personName(selectedPresenter) }) }}</small>
+          </span>
+        </button>
+        <button
+          v-if="canEdit"
+          class="icon-btn"
+          :aria-label="t('Modifier la présentation de {name}', { name: personName(selectedPerson) })"
+          @click="openModal('presentation', selectedPresentation)"
+        ><Pencil :size="16" /></button>
+        <button
+          v-if="canEdit"
+          class="icon-btn"
+          :aria-label="t('Supprimer la présentation de {name}', { name: personName(selectedPerson) })"
+          @click="openModal('confirm', { type: 'supplementary-introduction', id: selectedPresentation.id, label: 'cette présentation' })"
+        ><X :size="15" /></button>
+      </div>
+      <p v-else class="small-empty">
+        {{ t("Aucune présentation n’est renseignée pour le moment.") }}
+      </p>
+      <p v-if="canEdit && !supplementaryPresenterCandidates.length" class="small-empty">
+        {{ t("Aucune autre femme du patriarche sans enfant enregistré n’est disponible.") }}
+      </p>
+      <button
+        v-if="canEdit && supplementaryPresenterCandidates.length"
+        class="btn secondary"
+        @click="openModal('presentation', selectedPresentation)"
+      >
+        <Link2 :size="16" />{{ t(selectedPresentation ? "Modifier la présentation" : "Ajouter une présentation") }}
+      </button>
     </section>
     <section class="profile-section">
       <h3>
@@ -1941,19 +2095,32 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
           <option v-if="!editId" value="union">{{ t("Une union / un mariage") }}</option>
         </select></label
       ><label
+        >{{ t("Rechercher une personne") }}<input
+          v-model="relationPersonSearch"
+          type="search"
+          :placeholder="t('Nom ou prénom…')"
+          :aria-label="t('Rechercher une personne à relier')"
+          autocomplete="off"
+        /></label
+      ><label
         >{{ t("Personne à relier") }}<select v-model="form.personId" required>
           <option disabled value="">
             {{ t("Sélectionner un membre de la famille") }}
           </option>
           <option
-            v-for="p in persons.filter((p) => p.id !== selectedId)"
+            v-for="p in relationPersonCandidates"
             :key="p.id"
             :value="p.id"
           >
             {{ personName(p) }}
           </option>
         </select></label
-      ><template v-if="form.type === 'union'"
+      ><p
+        v-if="relationPersonSearch.trim() && !relationPersonCandidates.length"
+        class="form-hint"
+        role="status"
+      >{{ t("Aucun membre ne correspond à ces critères.") }}</p>
+      <template v-if="form.type === 'union'"
         ><label
           >{{ t("Nature de l’union") }}<select v-model="form.status">
             <option
@@ -1980,20 +2147,6 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
         <p class="form-hint">
           <Info :size="15" />{{ t("Une union n’ajoute pas automatiquement de lien de parenté avec les enfants.") }}
         </p>
-        <label>{{ t("Place dans l’union") }}<select v-model="form.role">
-          <option value="primary">{{ t("Union principale") }}</option>
-          <option value="supplementary">{{ t("Union suppléante") }}</option>
-        </select></label>
-        <template v-if="form.role === 'supplementary'">
-          <label>{{ t("Présentée par") }}<select v-model="form.introducedById" required>
-            <option disabled value="">{{ t("Choisir la personne qui l’a présentée") }}</option>
-            <option v-for="person in supplementaryIntroducers" :key="person.id" :value="person.id">{{ personName(person) }}</option>
-          </select></label>
-          <p class="form-hint">
-            <Info :size="15" />{{ t("La personne qui la présente doit déjà être liée par une union à l’un des deux partenaires. Cette indication ne crée aucun lien parent-enfant.") }}
-          </p>
-          <label class="span-2">{{ t("Précision sur cette suppléance (facultatif)") }}<textarea v-model="form.supplementNote" rows="2" maxlength="600" /></label>
-        </template>
         </template
       ><label v-else
         >{{ t("Type de filiation") }}<select v-model="form.kind">
@@ -2012,6 +2165,61 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
       </div>
     </form></AppDialog
   >
+  <AppDialog
+    v-if="modal === 'presentation'"
+    :title="t(editId ? 'Modifier la présentation' : 'Présentée au patriarche')"
+    :subtitle="t('Indiquer qui a présenté {name} au patriarche.', { name: personName(selectedPerson) })"
+    @close="closeModal"
+  ><form @submit.prevent="submitSupplementaryIntroduction">
+      <label>{{ t("Présentée par") }}<select v-model="form.presenterPersonId" required>
+        <option disabled value="">{{ t("Choisir une femme du patriarche sans enfant") }}</option>
+        <option v-for="person in supplementaryPresenterCandidates" :key="person.id" :value="person.id">
+          {{ personName(person) }}{{ person.id === selectedPresentation?.presenterPersonId ? ` · ${t("présentatrice actuelle")}` : "" }}
+        </option>
+      </select></label>
+      <p class="form-hint">
+        <Info :size="15" />{{ t("La liste contient les autres femmes du patriarche sans enfant enregistré. Cette présentation ne crée ni union ni lien de filiation.") }}
+      </p>
+      <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+      <div class="dialog-actions">
+        <button class="btn secondary" type="button" @click="closeModal">{{ t("Annuler") }}</button>
+        <button class="btn primary" :disabled="busy || !form.presenterPersonId">
+          <LoaderCircle v-if="busy" class="spin" :size="17" />
+          <Link2 :size="16" />{{ t(editId ? "Enregistrer les modifications" : "Enregistrer la présentation") }}
+        </button>
+      </div>
+    </form></AppDialog>
+  <AppDialog
+    v-if="modal === 'twin'"
+    :title="t('Déclarer un lien de jumeaux')"
+    :subtitle="t('Associer explicitement {name} à son jumeau ou sa jumelle.', { name: personName(selectedPerson) })"
+    @close="closeModal"
+  >
+    <form @submit.prevent="submitTwinLink">
+      <label>
+        {{ t("Jumeau ou jumelle") }}
+        <select v-model="form.twinPersonId" required>
+          <option disabled value="">{{ t("Choisir une personne de la famille") }}</option>
+          <option v-for="person in twinCandidates" :key="person.id" :value="person.id">
+            {{ personName(person) }}
+          </option>
+        </select>
+      </label>
+      <p v-if="!twinCandidates.length" class="form-hint">
+        {{ t("Aucune autre personne disponible dans cette famille.") }}
+      </p>
+      <p class="form-hint">
+        <Info :size="15" />{{ t("Ce lien est déclaré manuellement : une date identique ou une mère différente ne suffit pas à identifier des jumeaux.") }}
+      </p>
+      <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+      <div class="dialog-actions">
+        <button class="btn secondary" type="button" @click="closeModal">{{ t("Annuler") }}</button>
+        <button class="btn primary" :disabled="busy || !twinCandidates.length || !form.twinPersonId">
+          <UsersRound :size="16" />{{ t("Enregistrer le lien") }}
+        </button>
+      </div>
+    </form>
+  </AppDialog>
   <AppDialog
     v-if="modal === 'story'"
     :title="editId ? t('Faire vivre ce récit') : t('Un souvenir à transmettre')"

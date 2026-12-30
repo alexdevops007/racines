@@ -42,9 +42,6 @@ export interface Union {
   status: UnionStatus;
   startDate: string;
   endDate: string;
-  role?: UnionRole;
-  introducedById?: string;
-  supplementNote?: string;
 }
 export interface ParentLink {
   id: string;
@@ -52,6 +49,17 @@ export interface ParentLink {
   parentId: string;
   childId: string;
   kind: ParentKind;
+}
+export interface TwinLink {
+  id: string;
+  familyId: string;
+  personIds: [string, string];
+}
+export interface SupplementaryIntroduction {
+  id: string;
+  familyId: string;
+  presentedPersonId: string;
+  presenterPersonId: string;
 }
 export interface Story {
   id: string;
@@ -92,6 +100,8 @@ export interface TreeData {
   persons: Person[];
   unions: Union[];
   parentLinks: ParentLink[];
+  twinLinks?: TwinLink[];
+  supplementaryIntroductions?: SupplementaryIntroduction[];
   rootPersonId?: string;
 }
 export interface DemoData extends TreeData {
@@ -110,6 +120,7 @@ export interface TreeNode {
   gender?: Gender;
   isLineage?: boolean;
   isPartner?: boolean;
+  twinPersonIds?: string[];
   unions?: Array<{
     id: string;
     number: number;
@@ -117,6 +128,7 @@ export interface TreeNode {
     status: UnionStatus;
     role: UnionRole;
     introducedById: string;
+    introducedPartnerId: string;
   }>;
 }
 export interface TreeEdge {
@@ -131,6 +143,7 @@ export interface TreeEdge {
   status?: UnionStatus;
   role?: UnionRole;
   introducedById?: string;
+  introducedPartnerId?: string;
   number?: number;
   slot?: number;
   labelX?: number;
@@ -174,6 +187,8 @@ export function publicTree(family: Family | undefined, data: TreeData): {
   persons: PublicPerson[];
   unions: Union[];
   parentLinks: ParentLink[];
+  twinLinks: TwinLink[];
+  supplementaryIntroductions: SupplementaryIntroduction[];
 } | null;
 export function getInitials(person?: Partial<Person> | null): string;
 export function lifeDates(
@@ -195,6 +210,14 @@ export function validateParentLink(
   data: Pick<TreeData, "persons" | "parentLinks"> &
     Partial<Pick<TreeData, "unions">>,
   candidate: Omit<ParentLink, "id"> & { id?: string },
+): true;
+export function validateTwinLink(
+  data: Pick<TreeData, "persons" | "twinLinks">,
+  candidate: Omit<TwinLink, "id"> & { id?: string },
+): true;
+export function validateSupplementaryIntroduction(
+  data: Pick<TreeData, "persons" | "unions" | "parentLinks" | "supplementaryIntroductions" | "rootPersonId">,
+  candidate: Omit<SupplementaryIntroduction, "id"> & { id?: string },
 ): true;
 export function validateUnion(
   data: TreeData,

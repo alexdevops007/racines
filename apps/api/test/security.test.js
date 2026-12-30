@@ -307,6 +307,38 @@ test('parenthood works without marriage, but self links, cycles and cross-family
   assert.equal(await db.collection('unions').countDocuments({ familyId: 'family-a' }), 0);
 });
 
+test('twin links are explicit, family-scoped, editable, and public only when both people are published', async () => {
+  const admin = await login();
+  const viewer = await login('viewer-a');
+  const base = '/api/families/family-a';
+  const links = base + '/twin-links';
+  await send(viewer, 'post', links, { personIds: ['a-child', 'a-second'] }).expect(403);
+  await send(admin, 'post', links, { personIds: ['a-child', 'a-child'] }).expect(422);
+  await send(admin, 'post', links, { personIds: ['a-child', 'b-father'] }).expect(404);
+  const created = await send(admin, 'post', links, {
+    personIds: ['a-child', 'a-second'],
+  }).expect(201);
+  const twinId = created.body.twinLink.id;
+  await send(admin, 'post', links, { personIds: ['a-second', 'a-child'] }).expect(422);
+  await send(viewer, 'delete', links + '/' + twinId).expect(403);
+  const tree = await admin.agent.get(base + '/tree').expect(200);
+  assert.deepEqual(tree.body.twinLinks.map(link => link.personIds), [['a-child', 'a-second']]);
+
+  await send(admin, 'patch', base, {
+    isPublic: true,
+    publicPersonIds: ['a-child', 'a-second'],
+  }).expect(200);
+  const publishedPair = await request(app).get('/api/public/families/famille-a').expect(200);
+  assert.equal(publishedPair.body.twinLinks.length, 1);
+  await send(admin, 'patch', base, { publicPersonIds: ['a-child'] }).expect(200);
+  const publishedSingle = await request(app).get('/api/public/families/famille-a').expect(200);
+  assert.deepEqual(publishedSingle.body.twinLinks, []);
+
+  await send(admin, 'delete', links + '/' + twinId).expect(200);
+  assert.equal(await db.collection('twinLinks').countDocuments({ familyId: 'family-a' }), 0);
+  await send(admin, 'delete', '/api/families/family-b/twin-links/' + twinId).expect(404);
+});
+
 test('an editor can correct a parent link in place without allowing cycles, duplicates or foreign references', async () => {
   const editor = await login('editor-a');
   const viewer = await login('viewer-a');
@@ -355,26 +387,71 @@ test('marriage does not invent children and biological parent limit is enforced'
   await send(admin, 'post', '/api/families/family-a/parent-links', { parentId: 'a-second', childId: 'a-child', kind: 'biological' }).expect(422);
 });
 
-test('a supplementary union records who introduced a partner without creating parent links', async () => {
+test('union records cannot encode a supplementary introduction', async () => {
   const admin = await login();
   const base = '/api/families/family-a';
   await send(admin, 'post', base + '/unions', {
     partnerIds: ['a-father', 'a-mother'], status: 'married',
   }).expect(201);
-  const response = await send(admin, 'post', base + '/unions', {
+  await send(admin, 'post', base + '/unions', {
     partnerIds: ['a-father', 'a-second'], status: 'partnered',
     role: 'supplementary', introducedById: 'a-mother',
-    supplementNote: 'Ajout explicite, sans lien de parenté supposé.',
-  }).expect(201);
-  assert.equal(response.body.union.role, 'supplementary');
-  assert.equal(response.body.union.introducedById, 'a-mother');
-  assert.equal(response.body.union.supplementNote, 'Ajout explicite, sans lien de parenté supposé.');
-  await send(admin, 'post', base + '/unions', {
-    partnerIds: ['a-father', 'a-child'], status: 'partnered',
-    role: 'supplementary', introducedById: 'a-child',
   }).expect(422);
   assert.equal(await db.collection('parentLinks').countDocuments({ familyId: 'family-a' }), 0);
-  assert.equal(await db.collection('unions').countDocuments({ familyId: 'family-a' }), 2);
+  assert.equal(await db.collection('unions').countDocuments({ familyId: 'family-a' }), 1);
+});
+
+test('a supplementary introduction is a separate root-partner relationship with scoped permissions', async () => {
+  const admin = await login();
+  const base = '/api/families/family-a';
+  await db.collection('persons').insertMany([
+    { id: 'a-presented', familyId: 'family-a', firstName: 'Présentée', gender: 'female' },
+    { id: 'a-third', familyId: 'family-a', firstName: 'Présentatrice B', gender: 'female' },
+    { id: 'a-male-partner', familyId: 'family-a', firstName: 'Partenaire homme', gender: 'male' },
+  ]);
+  for (const partnerId of ['a-mother', 'a-second', 'a-presented', 'a-third', 'a-male-partner'])
+    await send(admin, 'post', base + '/unions', {
+      partnerIds: ['a-father', partnerId], status: 'married',
+    }).expect(201);
+  await db.collection('parentLinks').insertOne({
+    id: 'parent-second-child', familyId: 'family-a', parentId: 'a-second', childId: 'a-child', kind: 'guardian',
+  });
+
+  const created = await send(admin, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-presented', presenterPersonId: 'a-mother',
+  }).expect(201);
+  const introductionId = created.body.supplementaryIntroduction.id;
+  assert.equal(created.body.supplementaryIntroduction.presentedPersonId, 'a-presented');
+  assert.equal(created.body.supplementaryIntroduction.presenterPersonId, 'a-mother');
+  assert.equal(await db.collection('unions').countDocuments({ familyId: 'family-a' }), 5);
+  assert.equal(await db.collection('parentLinks').countDocuments({ familyId: 'family-a' }), 1);
+  assert.equal((await admin.agent.get(base + '/tree').expect(200)).body.supplementaryIntroductions.length, 1);
+
+  await send(admin, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-presented', presenterPersonId: 'a-second',
+  }).expect(422);
+  await send(admin, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-child', presenterPersonId: 'a-mother',
+  }).expect(422);
+  await send(admin, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-presented', presenterPersonId: 'a-father',
+  }).expect(422);
+  await send(admin, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-presented', presenterPersonId: 'a-male-partner',
+  }).expect(422);
+  await send(admin, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-presented', presenterPersonId: 'a-third', familyId: 'family-b',
+  }).expect(422);
+  await send(admin, 'patch', base + `/supplementary-introductions/${introductionId}`, {
+    presenterPersonId: 'a-third',
+  }).expect(200);
+  await send(admin, 'delete', '/api/families/family-b/supplementary-introductions/' + introductionId).expect(404);
+  const viewer = await login('viewer-a');
+  await send(viewer, 'post', base + '/supplementary-introductions', {
+    presentedPersonId: 'a-presented', presenterPersonId: 'a-mother',
+  }).expect(403);
+  await send(admin, 'delete', base + `/supplementary-introductions/${introductionId}`).expect(200);
+  assert.equal(await db.collection('supplementaryIntroductions').countDocuments({ familyId: 'family-a' }), 0);
 });
 
 test('updating dates cannot invalidate known biological parent ordering', async () => {

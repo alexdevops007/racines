@@ -102,7 +102,7 @@ export function lifeDates(person, locale = "fr") {
 }
 
 /** Restrict both the public API and the local demo to the published fields. */
-export function publicTree(family, { persons, unions, parentLinks }) {
+export function publicTree(family, { persons, unions, parentLinks, twinLinks = [], supplementaryIntroductions = [] }) {
   if (!family?.isPublic) return null;
   const visible = persons
     .filter(person => person.familyId === family.id && person.isPublic === true)
@@ -116,6 +116,22 @@ export function publicTree(family, { persons, unions, parentLinks }) {
       deathDate: person.deathDate || "",
     }));
   const ids = new Set(visible.map(person => person.id));
+  const visibleRootId = ids.has(family.rootPersonId) ? family.rootPersonId : "";
+  const visibleUnions = unions.filter(union => union.familyId === family.id);
+  const rootPartnerIds = new Set(
+    visibleUnions
+      .filter(union => visibleRootId && union.partnerIds?.includes(visibleRootId))
+      .map(union => union.partnerIds.find(id => id !== visibleRootId))
+      .filter(Boolean),
+  );
+  const legacyIntroductions = visibleUnions
+    .filter(union => union.role === "supplementary" && union.partnerIds?.includes(visibleRootId))
+    .map(union => ({
+      id: `legacy-${union.id}`,
+      familyId: union.familyId,
+      presentedPersonId: union.partnerIds.find(id => id !== visibleRootId),
+      presenterPersonId: union.introducedById,
+    }));
   return {
     family: {
       name: family.name,
@@ -124,14 +140,56 @@ export function publicTree(family, { persons, unions, parentLinks }) {
       rootPersonId: ids.has(family.rootPersonId) ? family.rootPersonId : visible[0]?.id || "",
     },
     persons: visible,
-    unions: unions
-      .filter(union => union.familyId === family.id && union.partnerIds.every(id => ids.has(id)))
-      .map(({ id, familyId, partnerIds, status, startDate, endDate, role, introducedById }) =>
-        ({ id, familyId, partnerIds, status, startDate, endDate, role: role === "supplementary" && ids.has(introducedById) ? "supplementary" : "primary", introducedById: ids.has(introducedById) ? introducedById : "" })),
+    unions: visibleUnions
+      .filter(union => union.partnerIds.every(id => ids.has(id)))
+      .map(({ id, familyId, partnerIds, status, startDate, endDate, role, introducedById }) => {
+        const introducedPartnerId = partnerIds.find(id => id !== visibleRootId);
+        const isVisibleRootSupplement =
+          role === "supplementary" &&
+          Boolean(visibleRootId) &&
+          partnerIds.includes(visibleRootId) &&
+          Boolean(introducedById) &&
+          introducedById !== visibleRootId &&
+          introducedById !== introducedPartnerId &&
+          ids.has(introducedById) &&
+          visibleUnions.some(union =>
+            union.id !== id &&
+            union.partnerIds.includes(visibleRootId) &&
+            union.partnerIds.includes(introducedById),
+          );
+        return {
+          id,
+          familyId,
+          partnerIds,
+          status,
+          startDate,
+          endDate,
+          role: isVisibleRootSupplement ? "supplementary" : "primary",
+          introducedById: isVisibleRootSupplement ? introducedById : "",
+        };
+      }),
     parentLinks: parentLinks
       .filter(link => link.familyId === family.id && ids.has(link.parentId) && ids.has(link.childId))
       .map(({ id, familyId, parentId, childId, kind }) =>
         ({ id, familyId, parentId, childId, kind })),
+    twinLinks: twinLinks
+      .filter(link => link.familyId === family.id && link.personIds?.length === 2 && link.personIds.every(id => ids.has(id)))
+      .map(({ id, familyId, personIds }) => ({ id, familyId, personIds })),
+    supplementaryIntroductions: [...legacyIntroductions, ...supplementaryIntroductions]
+      .filter(introduction =>
+        introduction.familyId === family.id &&
+        introduction.presentedPersonId !== introduction.presenterPersonId &&
+        ids.has(introduction.presentedPersonId) &&
+        ids.has(introduction.presenterPersonId) &&
+        rootPartnerIds.has(introduction.presentedPersonId) &&
+        rootPartnerIds.has(introduction.presenterPersonId),
+      )
+      .map(({ id, familyId, presentedPersonId, presenterPersonId }) => ({
+        id,
+        familyId,
+        presentedPersonId,
+        presenterPersonId,
+      })),
   };
 }
 
@@ -338,6 +396,66 @@ export function validateParentLink(data, candidate) {
   return true;
 }
 
+/** Explicit peer relationship: dates and parent identities never infer twins. */
+export function validateTwinLink(data, candidate) {
+  const personIds = candidate?.personIds;
+  if (!Array.isArray(personIds) || personIds.length !== 2 || personIds[0] === personIds[1])
+    fail("INVALID_TWIN_LINK", "Choisis deux personnes différentes pour ce lien de jumeaux.");
+  const people = familyPeople(data, candidate.familyId);
+  if (personIds.some((id) => !people.has(id)))
+    fail("FAMILY_REFERENCE", "Les deux personnes doivent appartenir à cet espace familial.");
+  const pair = [...personIds].sort().join("|");
+  if ((data.twinLinks || []).some((link) =>
+    link.familyId === candidate.familyId &&
+    link.id !== candidate.id &&
+    Array.isArray(link.personIds) &&
+    [...link.personIds].sort().join("|") === pair,
+  ))
+    fail("DUPLICATE_TWIN_LINK", "Ce lien de jumeaux existe déjà.");
+  return true;
+}
+
+/**
+ * A supplementary presentation is a standalone relation between two direct
+ * partners of the selected family root. It never creates an union or a
+ * parent-child link. The presenter must have no explicitly recorded children.
+ */
+export function validateSupplementaryIntroduction(data, candidate) {
+  const presentedPersonId = text(candidate?.presentedPersonId);
+  const presenterPersonId = text(candidate?.presenterPersonId);
+  if (!presentedPersonId || !presenterPersonId || presentedPersonId === presenterPersonId)
+    fail("SUPPLEMENTARY_INTRODUCTION_PEOPLE", "Choisis deux partenaires différents pour cette présentation.");
+  const people = familyPeople(data, candidate.familyId);
+  if (!people.has(presentedPersonId) || !people.has(presenterPersonId))
+    fail("FAMILY_REFERENCE", "Les deux partenaires doivent appartenir à cet espace familial.");
+  const rootPersonId = text(data.rootPersonId);
+  if (!rootPersonId || !people.has(rootPersonId))
+    fail("SUPPLEMENTARY_INTRODUCTION_ROOT", "L’origine de l’arbre doit être définie avant cette présentation.");
+  const isRootPartner = (personId) => (data.unions || []).some(union =>
+    personId !== rootPersonId &&
+    union.familyId === candidate.familyId &&
+    union.partnerIds?.length === 2 &&
+    union.partnerIds.includes(rootPersonId) &&
+    union.partnerIds.includes(personId),
+  );
+  if (!isRootPartner(presentedPersonId) || !isRootPartner(presenterPersonId))
+    fail("SUPPLEMENTARY_INTRODUCTION_ROOT_PARTNERS", "La présentation concerne uniquement deux partenaires directement liés à l’origine de l’arbre.");
+  if (people.get(presentedPersonId)?.gender !== "female" || people.get(presenterPersonId)?.gender !== "female")
+    fail("SUPPLEMENTARY_INTRODUCTION_GENDER", "La présentation ne concerne que les femmes partenaires du patriarche.");
+  const presenterHasChildren = (data.parentLinks || []).some(link =>
+    link.familyId === candidate.familyId && link.parentId === presenterPersonId,
+  );
+  if (presenterHasChildren)
+    fail("SUPPLEMENTARY_INTRODUCER_HAS_CHILDREN", "La personne qui présente la partenaire doit actuellement n’avoir aucun enfant enregistré.");
+  if ((data.supplementaryIntroductions || []).some(introduction =>
+    introduction.familyId === candidate.familyId &&
+    introduction.id !== candidate.id &&
+    introduction.presentedPersonId === presentedPersonId,
+  ))
+    fail("DUPLICATE_SUPPLEMENTARY_INTRODUCTION", "Cette partenaire a déjà une personne présentatrice.");
+  return true;
+}
+
 export function validateUnion(data, candidate) {
   if (
     !candidate ||
@@ -348,9 +466,11 @@ export function validateUnion(data, candidate) {
   }
   if (!UNION_STATUSES.has(candidate.status))
     fail("UNION_STATUS", "Choisis un statut d’union valide.");
-  const unionRole = candidate.role || "primary";
-  if (unionRole !== "primary" && unionRole !== "supplementary")
-    fail("UNION_ROLE", "Choisis une place dans l’union valide.");
+  if (candidate.role || candidate.introducedById || candidate.supplementNote)
+    fail(
+      "UNION_PRESENTATION_SEPARATE",
+      "La présentation d’une partenaire se renseigne séparément de son union.",
+    );
   const [a, b] = candidate.partnerIds;
   const people = familyPeople(data, candidate.familyId);
   if (!people.has(a) || !people.has(b))
@@ -365,17 +485,6 @@ export function validateUnion(data, candidate) {
       u.familyId === candidate.familyId &&
       (!candidate.id || u.id !== candidate.id),
   );
-  const introducedById = text(candidate.introducedById);
-  if (unionRole === "supplementary") {
-    if (!introducedById || !people.has(introducedById) || [a, b].includes(introducedById))
-      fail("UNION_INTRODUCER", "Indique une personne de la famille qui a présenté ce partenaire.");
-    if (!unions.some((union) =>
-      union.partnerIds.includes(introducedById) && union.partnerIds.some((id) => id === a || id === b),
-    ))
-      fail("UNION_INTRODUCER", "La personne qui présente ce partenaire doit déjà être liée à l’un des deux partenaires par une union renseignée.");
-  } else if (introducedById) {
-    fail("UNION_INTRODUCER", "Seule une union suppléante peut préciser qui a présenté le partenaire.");
-  }
   if (
     unions.some((u) => u.partnerIds.includes(a) && u.partnerIds.includes(b))
   ) {
@@ -628,6 +737,48 @@ export function layoutTree(input = {}) {
         (id) => byId.has(id) && byId.get(id).familyId === u.familyId,
       ),
   );
+  const twinLinks = (input.twinLinks || []).filter(
+    (link) =>
+      link.personIds?.length === 2 &&
+      link.personIds[0] !== link.personIds[1] &&
+      link.personIds.every(
+        (id) => byId.has(id) && byId.get(id).familyId === link.familyId,
+      ),
+  );
+  const directRootPartnerIds = new Set(
+    unions
+      .filter(union => union.partnerIds.includes(input.rootPersonId))
+      .map(union => union.partnerIds.find(id => id !== input.rootPersonId))
+      .filter(Boolean),
+  );
+  const legacyIntroductions = unions
+    .filter(union => union.role === "supplementary" && union.partnerIds.includes(input.rootPersonId))
+    .map(union => ({
+      id: `legacy-${union.id}`,
+      familyId: union.familyId,
+      presenterPersonId: union.introducedById,
+      presentedPersonId: union.partnerIds.find(id => id !== input.rootPersonId),
+      unionId: union.id,
+    }));
+  const supplementaryIntroductions = [...legacyIntroductions, ...(input.supplementaryIntroductions || [])]
+    .filter(introduction =>
+      introduction.familyId &&
+      byId.has(introduction.presenterPersonId) &&
+      byId.has(introduction.presentedPersonId) &&
+      introduction.presenterPersonId !== introduction.presentedPersonId &&
+      directRootPartnerIds.has(introduction.presenterPersonId) &&
+      directRootPartnerIds.has(introduction.presentedPersonId),
+    )
+    .map(introduction => ({
+      ...introduction,
+      source: introduction.presenterPersonId,
+      target: introduction.presentedPersonId,
+      unionId: introduction.unionId || unions.find(union =>
+        union.partnerIds.includes(input.rootPersonId) &&
+        union.partnerIds.includes(introduction.presentedPersonId),
+      )?.id,
+    }))
+    .filter(introduction => introduction.unionId);
   let graph = graphComponents(people, unions, links, true);
   if (graph.cyclic) graph = graphComponents(people, unions, links, false);
   // Invalid legacy cycles should never crash the interface or hide a person.
@@ -698,6 +849,9 @@ export function layoutTree(input = {}) {
   }
   for (const id of connectedByUnion) if (!lineageIds.has(id)) partnerIds.add(id);
   const orderedUnions = [...unions].sort((a, b) => a.id.localeCompare(b.id));
+  const supplementaryUnionIds = new Set(
+    supplementaryIntroductions.map((introduction) => introduction.unionId),
+  );
   const unionVisuals = new Map();
   for (const [index, union] of orderedUnions.entries()) {
     // The color belongs to the union itself and is unique across this tree,
@@ -852,9 +1006,30 @@ export function layoutTree(input = {}) {
   }
   const rootPartnerOffsets = new Map();
   if (rootHasPartners) {
-    const rootPartners = rootComponent.people
+    let rootPartners = rootComponent.people
       .filter((person) => person.id !== root)
       .map((person) => person.id);
+    const rootPartnerIds = new Set(rootPartners);
+    const introducedBySource = new Map();
+    for (const introduction of supplementaryIntroductions) {
+      if (
+        !rootPartnerIds.has(introduction.source) ||
+        !rootPartnerIds.has(introduction.target) ||
+        introduction.source === introduction.target
+      ) continue;
+      if (!introducedBySource.has(introduction.source))
+        introducedBySource.set(introduction.source, []);
+      introducedBySource.get(introduction.source).push(introduction.target);
+    }
+    const originalPartnerOrder = new Map(rootPartners.map((id, index) => [id, index]));
+    for (const sourceId of [...rootPartners]) {
+      const targets = [...new Set(introducedBySource.get(sourceId) || [])]
+        .sort((a, b) => originalPartnerOrder.get(a) - originalPartnerOrder.get(b));
+      if (!targets.length) continue;
+      rootPartners = rootPartners.filter((id) => !targets.includes(id));
+      const sourceIndex = rootPartners.indexOf(sourceId);
+      if (sourceIndex >= 0) rootPartners.splice(sourceIndex + 1, 0, ...targets);
+    }
     const branchWidths = rootPartners.map((partnerId) => {
       const branches = graph.ordered.filter((component) => {
         const key = preferredSiblingEntry(component)?.[0];
@@ -866,24 +1041,43 @@ export function layoutTree(input = {}) {
           Math.max(0, branches.length - 1) * GROUP_GAP,
       );
     });
-    const offsets = [];
-    const partnerCenters = [];
-    let partnerCursor = 0;
-    for (let index = 0; index < rootPartners.length; index++) {
-      const partnerOffset = partnerCursor + (branchWidths[index] - TREE_CARD_WIDTH) / 2;
-      offsets.push(partnerOffset);
-      rootPartnerOffsets.set(rootPartners[index], partnerOffset);
-      partnerCenters.push(partnerOffset + TREE_CARD_WIDTH / 2);
-      partnerCursor += branchWidths[index] + GROUP_GAP;
+    const partnerCursor = branchWidths.reduce((sum, width) => sum + width, 0) +
+      Math.max(0, branchWidths.length - 1) * GROUP_GAP;
+    const hasRootIntroductions = [...introducedBySource.values()].some(
+      (targets) => targets.length,
+    );
+    let rootOffset;
+    if (hasRootIntroductions) {
+      // Keep each introducer beside the partner they presented. The wider
+      // branch spans remain reserved below, so this only tightens the spouse
+      // row and does not squeeze descendant groups together.
+      const partnerStripWidth =
+        rootPartners.length * TREE_CARD_WIDTH +
+        Math.max(0, rootPartners.length - 1) * CARD_GAP;
+      const partnerStripStart = (partnerCursor - partnerStripWidth) / 2;
+      for (const [index, partnerId] of rootPartners.entries())
+        rootPartnerOffsets.set(
+          partnerId,
+          partnerStripStart + index * (TREE_CARD_WIDTH + CARD_GAP),
+        );
+      rootOffset = partnerStripStart + (partnerStripWidth - TREE_CARD_WIDTH) / 2;
+    } else {
+      const partnerCenters = [];
+      let partnerOffset = 0;
+      for (const [index, partnerId] of rootPartners.entries()) {
+        const offset = partnerOffset + (branchWidths[index] - TREE_CARD_WIDTH) / 2;
+        rootPartnerOffsets.set(partnerId, offset);
+        partnerCenters.push(offset + TREE_CARD_WIDTH / 2);
+        partnerOffset += branchWidths[index] + GROUP_GAP;
+      }
+      rootOffset = partnerCenters.reduce((sum, value) => sum + value, 0) /
+        partnerCenters.length - TREE_CARD_WIDTH / 2;
     }
-    const rootOffset =
-      partnerCenters.reduce((sum, value) => sum + value, 0) / partnerCenters.length -
-      TREE_CARD_WIDTH / 2;
     rootPartnerOffsets.set(root, rootOffset);
     rootComponent.width = Math.max(
       rootComponent.width,
-      partnerCursor - GROUP_GAP,
       rootOffset + TREE_CARD_WIDTH,
+      partnerCursor,
     );
   }
   const verticalPartnerOffsetsByComponent = new Map();
@@ -1210,8 +1404,10 @@ export function layoutTree(input = {}) {
         number: visual.number,
         slot: visual.slot,
         status: union.status,
-        role: union.role || "primary",
-        introducedById: union.introducedById || "",
+        role: supplementaryUnionIds.has(union.id) ? "supplementary" : "primary",
+        introducedById: supplementaryIntroductions.find((introduction) => introduction.unionId === union.id)?.source || "",
+        introducedPartnerId:
+          supplementaryIntroductions.find((introduction) => introduction.unionId === union.id)?.target || "",
       });
     }
   }
@@ -1334,8 +1530,10 @@ export function layoutTree(input = {}) {
       source: first.personId,
       target: second.personId,
       status: union.status,
-      role: union.role || "primary",
-      introducedById: union.introducedById || "",
+      role: supplementaryUnionIds.has(union.id) ? "supplementary" : "primary",
+      introducedById: supplementaryIntroductions.find((introduction) => introduction.unionId === union.id)?.source || "",
+      introducedPartnerId:
+        supplementaryIntroductions.find((introduction) => introduction.unionId === union.id)?.target || "",
       ...unionVisuals.get(union.id),
       labelX: Math.round(
         rootPartnerId
@@ -1447,6 +1645,17 @@ export function layoutTree(input = {}) {
       path,
     });
   }
+  const twinPersonIdsByPerson = new Map();
+  for (const link of twinLinks) {
+    const [firstId, secondId] = link.personIds;
+    for (const [personId, twinPersonId] of [[firstId, secondId], [secondId, firstId]]) {
+      if (!twinPersonIdsByPerson.has(personId))
+        twinPersonIdsByPerson.set(personId, new Set());
+      twinPersonIdsByPerson.get(personId).add(twinPersonId);
+    }
+  }
+  for (const node of nodes)
+    node.twinPersonIds = [...(twinPersonIdsByPerson.get(node.personId) || [])];
   return {
     nodes,
     edges,
@@ -1706,6 +1915,9 @@ const DEMO_DATA = {
     demoLink(M, "mat-celeste", "mat-lea"),
     demoLink(M, "mat-celeste", "mat-hugo", "adoptive"),
   ],
+  // Demo twins are empty by default: the family must explicitly identify them.
+  twinLinks: [],
+  supplementaryIntroductions: [],
   stories: [
     {
       id: "pat-story-origins",

@@ -6,7 +6,7 @@ import multer from "multer";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { publicTree, validateParentLink, validateUnion } from "@racines/domain";
+import { publicTree, validateParentLink, validateSupplementaryIntroduction, validateTwinLink, validateUnion } from "@racines/domain";
 import { clean, familyRows, withFamilyLock } from "./db.js";
 import {
   COOKIE_NAME,
@@ -27,6 +27,8 @@ import {
   personDefaults,
   familySchema,
   parentSchema,
+  twinLinkSchema,
+  supplementaryIntroductionSchema,
   unionSchema,
   storySchema,
   mediaSchema,
@@ -183,7 +185,7 @@ export function createApp({
       { projection: { id: 1, name: 1, description: 1, publicSlug: 1, rootPersonId: 1, isPublic: 1 } },
     );
     if (!family) throw notFound();
-    const [persons, unions, parentLinks] = await Promise.all([
+    const [persons, unions, parentLinks, twinLinks, supplementaryIntroductions] = await Promise.all([
       db.collection("persons")
         .find(
           { familyId: family.id, isPublic: true },
@@ -192,8 +194,10 @@ export function createApp({
         .toArray(),
       db.collection("unions").find({ familyId: family.id }).toArray(),
       db.collection("parentLinks").find({ familyId: family.id }).toArray(),
+      db.collection("twinLinks").find({ familyId: family.id }).toArray(),
+      db.collection("supplementaryIntroductions").find({ familyId: family.id }).toArray(),
     ]);
-    res.json(publicTree(family, { persons, unions, parentLinks }));
+    res.json(publicTree(family, { persons, unions, parentLinks, twinLinks, supplementaryIntroductions }));
   });
 
   app.post("/api/auth/login", authLimit, async (req, res) => {
@@ -524,12 +528,12 @@ export function createApp({
     return found;
   };
   const graph = async (familyId) => {
-    const [persons, unions, parentLinks] = await Promise.all(
-      ["persons", "unions", "parentLinks"].map((name) =>
+    const [persons, unions, parentLinks, twinLinks, supplementaryIntroductions] = await Promise.all(
+      ["persons", "unions", "parentLinks", "twinLinks", "supplementaryIntroductions"].map((name) =>
         familyRows(db, name, familyId),
       ),
     );
-    return { persons, unions, parentLinks };
+    return { persons, unions, parentLinks, twinLinks, supplementaryIntroductions };
   };
   const audit = (req, action, resourceType, resourceId) =>
     db
@@ -652,8 +656,13 @@ export function createApp({
           graphValidation(() => validateParentLink(data, link));
         for (const union of data.unions.filter((union) =>
           union.partnerIds.includes(next.id),
-        ))
-          graphValidation(() => validateUnion(data, union));
+        )) {
+          const { role, introducedById, supplementNote, ...currentUnion } = union;
+          graphValidation(() => validateUnion(
+            { ...data, rootPersonId: req.family.rootPersonId },
+            currentUnion,
+          ));
+        }
       }
       await db
         .collection("persons")
@@ -686,6 +695,16 @@ export function createApp({
       await db
         .collection("unions")
         .deleteMany({ familyId: req.params.fid, partnerIds: existing.id });
+      await db
+        .collection("twinLinks")
+        .deleteMany({ familyId: req.params.fid, personIds: existing.id });
+      await db.collection("supplementaryIntroductions").deleteMany({
+        familyId: req.params.fid,
+        $or: [
+          { presentedPersonId: existing.id },
+          { presenterPersonId: existing.id },
+        ],
+      });
       await db
         .collection("media")
         .updateMany(
@@ -746,11 +765,91 @@ export function createApp({
       res.json({ ok: true });
     }),
   );
+  family.post("/twin-links", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      const input = twinLinkSchema.parse(req.body);
+      await Promise.all(input.personIds.map(id => record("persons", req, id)));
+      const twinLink = {
+        ...input,
+        familyId: req.params.fid,
+        id: randomUUID(),
+      };
+      const data = await graph(req.params.fid);
+      graphValidation(() => validateTwinLink(data, twinLink));
+      await db.collection("twinLinks").insertOne(twinLink);
+      await audit(req, "twin-link.created", "twinLink", twinLink.id);
+      res.status(201).json({ twinLink: clean(twinLink) });
+    }),
+  );
+  family.delete("/twin-links/:id", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      await record("twinLinks", req);
+      await db
+        .collection("twinLinks")
+        .deleteOne({ familyId: req.params.fid, id: req.params.id });
+      await audit(req, "twin-link.deleted", "twinLink", req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+  family.post("/supplementary-introductions", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      const input = supplementaryIntroductionSchema.parse(req.body);
+      await Promise.all([
+        record("persons", req, input.presentedPersonId),
+        record("persons", req, input.presenterPersonId),
+      ]);
+      const introduction = {
+        ...input,
+        familyId: req.params.fid,
+        id: randomUUID(),
+      };
+      const data = await graph(req.params.fid);
+      graphValidation(() => validateSupplementaryIntroduction(
+        { ...data, rootPersonId: req.family.rootPersonId },
+        introduction,
+      ));
+      await db.collection("supplementaryIntroductions").insertOne(introduction);
+      await audit(req, "supplementary-introduction.created", "supplementaryIntroduction", introduction.id);
+      res.status(201).json({ supplementaryIntroduction: clean(introduction) });
+    }),
+  );
+  family.patch("/supplementary-introductions/:id", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      const existing = await record("supplementaryIntroductions", req);
+      const input = supplementaryIntroductionSchema.partial().parse(req.body);
+      const introduction = { ...existing, ...input };
+      await Promise.all([
+        record("persons", req, introduction.presentedPersonId),
+        record("persons", req, introduction.presenterPersonId),
+      ]);
+      const data = await graph(req.params.fid);
+      graphValidation(() => validateSupplementaryIntroduction(
+        { ...data, rootPersonId: req.family.rootPersonId },
+        introduction,
+      ));
+      await db.collection("supplementaryIntroductions").updateOne(
+        { familyId: req.params.fid, id: existing.id },
+        { $set: input },
+      );
+      await audit(req, "supplementary-introduction.updated", "supplementaryIntroduction", existing.id);
+      res.json({ supplementaryIntroduction: clean(introduction) });
+    }),
+  );
+  family.delete("/supplementary-introductions/:id", canEdit, async (req, res) =>
+    withFamilyLock(db, req.params.fid, async () => {
+      await record("supplementaryIntroductions", req);
+      await db.collection("supplementaryIntroductions").deleteOne({
+        familyId: req.params.fid,
+        id: req.params.id,
+      });
+      await audit(req, "supplementary-introduction.deleted", "supplementaryIntroduction", req.params.id);
+      res.json({ ok: true });
+    }),
+  );
   family.post("/unions", canEdit, async (req, res) =>
     withFamilyLock(db, req.params.fid, async () => {
       const input = unionSchema.parse(req.body);
       for (const id of input.partnerIds) await record("persons", req, id);
-      if (input.introducedById) await record("persons", req, input.introducedById);
       if (input.startDate && input.endDate && input.endDate < input.startDate)
         throw fail(
           422,
@@ -760,15 +859,12 @@ export function createApp({
       const union = {
         startDate: "",
         endDate: "",
-        role: "primary",
-        introducedById: "",
-        supplementNote: "",
         ...input,
         familyId: req.params.fid,
         id: randomUUID(),
       };
       const data = await graph(req.params.fid);
-      graphValidation(() => validateUnion(data, union));
+      graphValidation(() => validateUnion({ ...data, rootPersonId: req.family.rootPersonId }, union));
       await db.collection("unions").insertOne(union);
       await audit(req, "union.created", "union", union.id);
       res.status(201).json({ union: clean(union) });
@@ -780,23 +876,50 @@ export function createApp({
       const input = unionSchema.partial().parse(req.body);
       const union = { ...existing, ...input };
       await Promise.all(union.partnerIds.map(id => record("persons", req, id)));
-      if (union.introducedById) await record("persons", req, union.introducedById);
       const data = await graph(req.params.fid);
-      graphValidation(() => validateUnion(data, union));
+      const { role, introducedById, supplementNote, ...currentUnion } = union;
+      graphValidation(() => validateUnion({ ...data, rootPersonId: req.family.rootPersonId }, currentUnion));
       await db.collection("unions").updateOne(
         { familyId: req.params.fid, id: existing.id },
         { $set: input },
       );
+      const rootId = req.family.rootPersonId;
+      const previousRootPartner = existing.partnerIds.includes(rootId)
+        ? existing.partnerIds.find((id) => id !== rootId)
+        : "";
+      const nextRootPartner = union.partnerIds.includes(rootId)
+        ? union.partnerIds.find((id) => id !== rootId)
+        : "";
+      if (previousRootPartner && previousRootPartner !== nextRootPartner)
+        await db.collection("supplementaryIntroductions").deleteMany({
+          familyId: req.params.fid,
+          $or: [
+            { presentedPersonId: previousRootPartner },
+            { presenterPersonId: previousRootPartner },
+          ],
+        });
       await audit(req, "union.updated", "union", existing.id);
       res.json({ union: clean(union) });
     }),
   );
   family.delete("/unions/:id", canEdit, async (req, res) =>
     withFamilyLock(db, req.params.fid, async () => {
-      await record("unions", req);
+      const existing = await record("unions", req);
+      const rootId = req.family.rootPersonId;
+      const rootPartnerId = existing.partnerIds.includes(rootId)
+        ? existing.partnerIds.find((id) => id !== rootId)
+        : "";
       await db
         .collection("unions")
         .deleteOne({ familyId: req.params.fid, id: req.params.id });
+      if (rootPartnerId)
+        await db.collection("supplementaryIntroductions").deleteMany({
+          familyId: req.params.fid,
+          $or: [
+            { presentedPersonId: rootPartnerId },
+            { presenterPersonId: rootPartnerId },
+          ],
+        });
       await audit(req, "union.deleted", "union", req.params.id);
       res.json({ ok: true });
     }),

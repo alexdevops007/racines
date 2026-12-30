@@ -2,10 +2,12 @@ import {
   createDemoData,
   publicTree,
   validateParentLink,
+  validateSupplementaryIntroduction,
+  validateTwinLink,
   validateUnion,
   validatePersonDates,
 } from "@racines/domain";
-import type { Family, Person, Union, ParentLink } from "@racines/domain";
+import type { Family, Person, Union, ParentLink, TwinLink, SupplementaryIntroduction } from "@racines/domain";
 
 type RecordData = Record<string, any>;
 const DEMO_KEY = "racines-demo-v2";
@@ -23,6 +25,8 @@ export function useFamilyApp() {
   const persons = shallowRef<Person[]>([]);
   const unions = shallowRef<Union[]>([]);
   const parentLinks = shallowRef<ParentLink[]>([]);
+  const twinLinks = shallowRef<TwinLink[]>([]);
+  const supplementaryIntroductions = shallowRef<SupplementaryIntroduction[]>([]);
   const stories = shallowRef<RecordData[]>([]);
   const media = shallowRef<RecordData[]>([]);
   const members = shallowRef<RecordData[]>([]);
@@ -113,6 +117,8 @@ export function useFamilyApp() {
     persons.value = [];
     unions.value = [];
     parentLinks.value = [];
+    twinLinks.value = [];
+    supplementaryIntroductions.value = [];
     stories.value = [];
     media.value = [];
     members.value = [];
@@ -131,10 +137,12 @@ export function useFamilyApp() {
     error.value = "";
     clearFamilyData();
   }
-  function setTree(tree: { persons: Person[]; unions: Union[]; parentLinks: ParentLink[] } | null) {
+  function setTree(tree: { persons: Person[]; unions: Union[]; parentLinks: ParentLink[]; twinLinks?: TwinLink[]; supplementaryIntroductions?: SupplementaryIntroduction[] } | null) {
     persons.value = tree?.persons || [];
     unions.value = tree?.unions || [];
     parentLinks.value = tree?.parentLinks || [];
+    twinLinks.value = tree?.twinLinks || [];
+    supplementaryIntroductions.value = tree?.supplementaryIntroductions || [];
     treeReady.value = Boolean(tree);
   }
   async function loadWorkspace(initial?: RecordData) {
@@ -236,6 +244,8 @@ export function useFamilyApp() {
         persons.value = match(demoData.persons);
         unions.value = match(demoData.unions);
         parentLinks.value = match(demoData.parentLinks);
+        twinLinks.value = match(demoData.twinLinks || []);
+        supplementaryIntroductions.value = match(demoData.supplementaryIntroductions || []);
         treeReady.value = true;
         stories.value = match(demoData.stories);
         media.value = match(demoData.media);
@@ -329,6 +339,9 @@ export function useFamilyApp() {
     } catch {
       demoData = createDemoData();
     }
+    // Older demo snapshots predate explicit twin links.
+    demoData.twinLinks ||= [];
+    demoData.supplementaryIntroductions ||= [];
   }
   async function loadPublicTree(slug: string) {
     if (demo) {
@@ -456,6 +469,7 @@ export function useFamilyApp() {
       if (id) {
         const candidateData = {
           ...demoData,
+          rootPersonId: demoData.families.find((family: any) => family.id === familyId.value)?.rootPersonId || "",
           persons: demoData.persons.map((p: any) =>
             p.id === id ? updated : p,
           ),
@@ -466,8 +480,10 @@ export function useFamilyApp() {
           validateParentLink(candidateData, link);
         for (const union of demoData.unions.filter(
           (u: any) => u.familyId === familyId.value,
-        ))
-          validateUnion(candidateData, union);
+        )) {
+          const { role, introducedById, supplementNote, ...currentUnion } = union;
+          validateUnion(candidateData, currentUnion);
+        }
       }
       Object.assign(person, updated);
       if (!id) demoData.persons.push(person);
@@ -516,6 +532,9 @@ export function useFamilyApp() {
       demoData.unions = demoData.unions.filter(
         (u: any) => !u.partnerIds.includes(id),
       );
+      demoData.twinLinks = (demoData.twinLinks || []).filter(
+        (link: TwinLink) => !link.personIds.includes(id),
+      );
       demoEvent("person.deleted");
       persistDemo();
     } else
@@ -546,7 +565,11 @@ export function useFamilyApp() {
         id: id || crypto.randomUUID(),
         familyId: activeId,
       };
-      if (isUnion) validateUnion(demoData, record);
+      if (isUnion) {
+        const rootPersonId = demoData.families.find((family: any) => family.id === activeId)?.rootPersonId || "";
+        const { role, introducedById, supplementNote, ...currentUnion } = record as any;
+        validateUnion({ ...demoData, rootPersonId }, currentUnion);
+      }
       else validateParentLink(demoData, record);
       if (existing) Object.assign(existing, record);
       else records.push(record);
@@ -561,8 +584,101 @@ export function useFamilyApp() {
     if (id) notify(t("Le lien familial a été modifié."));
     else notify(t(isUnion ? "L’union a été enregistrée." : "Le lien familial a été ajouté."));
   }
+  async function saveTwinLink(personId: string, twinPersonId: string) {
+    checkEdit();
+    const activeId = familyId.value;
+    const twinLink = {
+      id: crypto.randomUUID(),
+      familyId: activeId,
+      personIds: [personId, twinPersonId] as [string, string],
+    };
+    if (demo) {
+      demoData.twinLinks ||= [];
+      validateTwinLink(demoData, twinLink);
+      demoData.twinLinks.push(twinLink);
+      demoEvent("twin-link.created");
+      persistDemo();
+    } else {
+      await request(`${familyPath()}/twin-links`, "POST", {
+        personIds: twinLink.personIds,
+      });
+    }
+    if (activeId !== familyId.value) return;
+    await loadFamily();
+    notify(t("Le lien de jumeaux a été ajouté."));
+  }
+  async function saveSupplementaryIntroduction(
+    presentedPersonId: string,
+    presenterPersonId: string,
+    id?: string,
+  ) {
+    checkEdit();
+    const activeId = familyId.value;
+    const introduction: SupplementaryIntroduction = {
+      id: id || crypto.randomUUID(),
+      familyId: activeId,
+      presentedPersonId,
+      presenterPersonId,
+    };
+    if (demo) {
+      demoData.supplementaryIntroductions ||= [];
+      const existing = demoData.supplementaryIntroductions.find(
+        (item: SupplementaryIntroduction) => item.familyId === activeId && item.id === id,
+      );
+      if (id && !existing) throw new Error(t("Cet élément est introuvable ou inaccessible."));
+      validateSupplementaryIntroduction(
+        {
+          ...demoData,
+          rootPersonId: demoData.families.find((item: Family) => item.id === activeId)?.rootPersonId || "",
+        },
+        introduction,
+      );
+      if (existing) Object.assign(existing, introduction);
+      else demoData.supplementaryIntroductions.push(introduction);
+      demoEvent(`supplementary-introduction.${id ? "updated" : "created"}`);
+      persistDemo();
+    } else {
+      const path = `${familyPath()}/supplementary-introductions`;
+      await request(
+        id ? `${path}/${encodeURIComponent(id)}` : path,
+        id ? "PATCH" : "POST",
+        { presentedPersonId, presenterPersonId },
+      );
+    }
+    if (activeId !== familyId.value) return;
+    await loadFamily();
+    notify(t(id ? "La présentation a été modifiée." : "La présentation a été enregistrée."));
+  }
   async function removeRelation(kind: string, id: string) {
     checkEdit();
+    if (kind === "supplementary-introduction") {
+      if (demo) {
+        demoData.supplementaryIntroductions = (demoData.supplementaryIntroductions || []).filter(
+          (item: SupplementaryIntroduction) => !(item.id === id && item.familyId === familyId.value),
+        );
+        demoEvent("supplementary-introduction.deleted");
+        persistDemo();
+      } else {
+        await request(`${familyPath()}/supplementary-introductions/${encodeURIComponent(id)}`, "DELETE");
+      }
+      await loadFamily();
+      notify(t("La présentation a été supprimée."));
+      return;
+    }
+    if (kind === "twin-link") {
+      if (demo) {
+        demoData.twinLinks = (demoData.twinLinks || []).filter(
+          (link: TwinLink) => !(link.id === id && link.familyId === familyId.value),
+        );
+        demoEvent("twin-link.deleted");
+        persistDemo();
+      } else {
+        await request(`${familyPath()}/twin-links/${encodeURIComponent(id)}`, "DELETE");
+      }
+      await loadFamily();
+      notify(t("Le lien de jumeaux a été supprimé."));
+      return;
+    }
     if (demo) {
       const field = kind === "union" ? "unions" : "parentLinks";
       demoData[field] = demoData[field].filter(
@@ -881,6 +997,8 @@ export function useFamilyApp() {
           persons: persons.value,
           unions: unions.value,
           parentLinks: parentLinks.value,
+          twinLinks: twinLinks.value,
+          supplementaryIntroductions: supplementaryIntroductions.value,
           stories: stories.value,
           media: media.value.map(({ dataUrl, ...m }) => m),
           exportedAt: new Date().toISOString(),
@@ -906,6 +1024,8 @@ export function useFamilyApp() {
     persons,
     unions,
     parentLinks,
+    twinLinks,
+    supplementaryIntroductions,
     stories,
     media,
     members,
@@ -932,6 +1052,8 @@ export function useFamilyApp() {
     savePerson,
     deletePerson,
     saveRelation,
+    saveTwinLink,
+    saveSupplementaryIntroduction,
     removeRelation,
     saveStory,
     deleteStory,

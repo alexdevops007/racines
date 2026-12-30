@@ -4,7 +4,7 @@ import {
   lifeDates,
   personName,
 } from "@racines/domain";
-import type { Person, TreeEdge, TreeNode } from "@racines/domain";
+import type { Person, TreeEdge, TreeNode, TwinLink } from "@racines/domain";
 import { planPrintTree, PRINT_HEIGHT, PRINT_WIDTH } from "./printTreeLayout";
 import type { PrintReference, PrintSheet } from "./printTreeLayout";
 import {
@@ -33,6 +33,7 @@ interface PrintTreeOptions {
   persons: Partial<Person>[];
   nodes: TreeNode[];
   edges: TreeEdge[];
+  twinLinks: TwinLink[];
   rootPersonId?: string;
   translate: Translator;
 }
@@ -104,6 +105,7 @@ function printStyles() {
     .person-node.gender-unspecified { background: #f8f6fa; border-color: #a99eb2; }
     .person-node.partner { border: 2px dashed #08776d; box-shadow: inset 5px 0 0 #08776d; }
     .person-node.root { outline: 2px solid #77539d; outline-offset: 1px; }
+    .twin-tag { position: absolute; top: 4px; right: 4px; min-width: 20px; height: 17px; padding: 0 3px; display: inline-grid; place-items: center; border: 1px solid #6e5590; border-radius: 5px; color: #4f386e; background: #f0eaf7; font-size: 9px; font-weight: 750; }
     .person-node.root.partner { border-style: dashed; }
     .root-tag { position: absolute; top: -12px; left: 8px; border: 1px solid #d4c7e7; border-radius: 4px; padding: 2px 5px; background: #efe8f8; color: #5e3c81; font-size: 10px; font-weight: 700; line-height: 1.15; }
     .person-name { font-size: 15px; line-height: 1.18; color: #302339; overflow-wrap: anywhere; text-wrap: balance; }
@@ -115,6 +117,8 @@ function printStyles() {
     .identity-tag, .union-tag { display: inline-flex; align-items: center; min-height: 15px; padding: 1px 4px; border: 1px solid #cfc6d8; border-radius: 4px; background: #fff; color: #41364b; font-size: 9px; font-weight: 700; line-height: 1.1; }
     .identity-tag.partner { border: 1px dashed #08776d; background: #eaf6f4; color: #075f58; }
     .identity-tag.lineage { border-color: #b7a3cb; background: #f4eff8; color: #5e4775; }
+    .intro-tag { max-width: 100%; min-height: 15px; padding: 1px 4px; display: flex; align-items: center; gap: 4px; overflow: hidden; border: 1px dashed #08776d; border-radius: 4px; background: #eaf6f4; color: #075f58; font-size: 9px; font-weight: 700; line-height: 1.1; }
+    .intro-tag span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .union-tag { display:none; }/* hidden on chart; shown in detail only */
     .union-edge-label rect { fill: none; stroke-width: 0.0; }
     .union-edge-label text { font: 700 00px Inter, sans-serif; }
@@ -128,6 +132,10 @@ function printStyles() {
     .legend span { display: inline-flex; align-items: center; gap: 5px; }
     .legend i { width: 16px; height: 2px; display: inline-block; background: #88709e; }
     .legend .union { background: #b56569; }
+    .legend .introduction { width: 16px; height: 14px; display: inline-grid; place-items: center; border: 1px dashed #08776d; border-radius: 4px; color: #075f58; background: #eaf6f4; }
+    .legend .introduction::after { content: "↖"; font-size: 10px; line-height: 1; }
+    .legend .twin { width: 16px; height: 14px; display: inline-grid; place-items: center; border: 1px solid #6e5590; border-radius: 4px; color: #4f386e; background: #f0eaf7; font-size: 8px; font-weight: 750; }
+    .legend .twin::after { content: "×2"; }
     .legend .adoptive { border-top: 2px dashed #40866f; background: transparent; }
     .legend .guardian { border-top: 2px dotted #916323; background: transparent; }
     .legend .partner { height: 10px; width: 10px; border: 2px dashed #08776d; border-radius: 3px; background: #eaf6f4; }
@@ -142,6 +150,8 @@ function printStyles() {
     .legend-symbol { width: 22px; height: 12px; flex: 0 0 auto; display: inline-block; border-top: 3px solid #72558e; }
     .legend-line { width: 26px; height: 8px; flex: 0 0 auto; }
     .legend-symbol.union { border-color: var(--union-ink); }
+    .legend-symbol.introduction { border: 1px dashed #08776d; border-radius: 4px; color: #075f58; background: #eaf6f4; text-align: center; font-size: 10px; line-height: 10px; }
+    .legend-symbol.introduction::after { content: "↖"; }
     .legend-symbol.person { width: 14px; height: 14px; border: 2px solid #6d91b4; border-radius: 4px; background: #f1f7fd; }
     .legend-symbol.person.female { border-color: #b56d83; background: #fff3f6; }
     .legend-symbol.person.other { border-color: #a98430; background: #fff8e7; }
@@ -182,12 +192,18 @@ export function buildPrintDocument(options: PrintTreeOptions) {
   if (!nodes.length) return "";
   const people = new Map(options.persons.map(person => [person.id, person]));
   const names = new Map(nodes.map(node => [node.personId, personName(people.get(node.personId))]));
+  const visiblePersonIds = new Set(nodes.map(node => node.personId));
+  const twinLinks = options.twinLinks.filter(link => link.personIds.every(id => visiblePersonIds.has(id)));
   const anchors = new Map(nodes.map((node, index) => [node.personId, `person-${index + 1}`]));
   const name = (id: string) => escapeHtml(names.get(id));
   const longNames = nodes.some(node => names.get(node.personId)!.length > 54);
   const { sheets, references, sheetByPerson } = planPrintTree(nodes, edges, longNames ? 148 : TREE_CARD_HEIGHT);
   const planPages = sheets.length > 2 ? Math.ceil(sheets.length / PLAN_SIZE) : 0;
   const unionEdges = edges.filter(edge => edge.type === "union");
+  const hasSupplementaryIntroductions = unionEdges.some(
+    edge => edge.role === "supplementary" && edge.introducedById && edge.introducedPartnerId,
+  );
+  const hasTwins = twinLinks.length > 0;
   const lineageEntries = new Map<number, string>();
   for (const edge of unionEdges) {
     if (!Number.isInteger(edge.slot)) continue;
@@ -201,6 +217,7 @@ export function buildPrintDocument(options: PrintTreeOptions) {
     1,
     Math.ceil(unionEdges.length / 18),
     Math.ceil(sortedLineageEntries.length / 18),
+    Math.ceil(twinLinks.length / 18),
   );
   const pageOf = (id: string) => sheetByPerson.get(id)! + planPages + keyPages + 1;
   const planPage = (index: number) => Math.floor(index / PLAN_SIZE) + 1;
@@ -232,9 +249,15 @@ export function buildPrintDocument(options: PrintTreeOptions) {
   const legend = [
     ["", "Filiation"],
     ["union", "Union"],
+    ["introduction", "Présentation"],
+    ["twin", "Jumeaux / jumelles"],
     ["adoptive", "Adoption"],
     ["guardian", "Tutelle"],
-  ].filter(([kind]) => !kind || edges.some(edge => edge.type === kind || edge.kind === kind))
+  ].filter(([kind]) => !kind || (kind === "introduction"
+    ? hasSupplementaryIntroductions
+    : kind === "twin"
+      ? hasTwins
+      : edges.some(edge => edge.type === kind || edge.kind === kind)))
     .map(([kind, label]) => `<span><i class="${kind}"></i>${escapeHtml(t(label!))}</span>`)
     .join("");
   const directionLabel = { parent: t("Parents"), child: t("Enfants"), union: t("Union") };
@@ -286,12 +309,11 @@ export function buildPrintDocument(options: PrintTreeOptions) {
       .map(([slot, label]) => `<li><svg class="legend-line" width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${lineageColor(slot)}" stroke-width="4"/></svg>${escapeHtml(label)}</li>`)
       .join("");
     const unionRows = unionEdges.slice(keyPage * 18, (keyPage + 1) * 18).map(edge => {
-      const introducer = edge.introducedById ? names.get(edge.introducedById) : "";
-      const role = edge.role === "supplementary"
-        ? ` · ${escapeHtml(t("Suppléance présentée par {name}", { name: introducer || t("personne non publiée") }))}`
-        : "";
-      return `<li><i class="legend-symbol union" style="--union-ink:${unionColor(edge.slot)}"></i><strong style="color:${unionColor(edge.slot)}">U${edge.number}</strong> ${name(edge.source)} + ${name(edge.target)} · ${escapeHtml(t(unionStatusKey(edge.status)))}${role}</li>`;
+      return `<li><i class="legend-symbol union" style="--union-ink:${unionColor(edge.slot)}"></i><strong style="color:${unionColor(edge.slot)}">U${edge.number}</strong> ${name(edge.source)} + ${name(edge.target)} · ${escapeHtml(t(unionStatusKey(edge.status)))}</li>`;
     }).join("");
+    const twinRows = twinLinks.slice(keyPage * 18, (keyPage + 1) * 18)
+      .map(link => `<li><i class="legend-symbol twin"></i>${name(link.personIds[0])} + ${name(link.personIds[1])}</li>`)
+      .join("");
     const groups = keyPage === 0 ? `
       <section class="legend-group"><h2>${escapeHtml(t("Personnes"))}</h2><ul>
         <li><i class="legend-symbol person"></i>${escapeHtml(t("Homme"))}</li>
@@ -303,13 +325,17 @@ export function buildPrintDocument(options: PrintTreeOptions) {
       </ul></section>
       <section class="legend-group"><h2>${escapeHtml(t("Filiations"))}</h2><ul>${[...new Set(edges.filter(edge => edge.type === "parent").map(edge => edge.kind || "biological"))].map(kind => `<li><i class="legend-symbol ${kind === "adoptive" ? "dash" : kind === "guardian" ? "dot" : ""}" style="border-color:${parentColor(kind)}"></i>${escapeHtml(t(parentKindKey(kind)))}</li>`).join("")}</ul><p>${escapeHtml(t("Deux parents déclarés partagent un connecteur unique vers l’enfant."))}</p></section>
       <section class="legend-group"><h2>${escapeHtml(t("Types d’union"))}</h2><ul>${[...new Set(unionEdges.map(edge => edge.status || "partnered"))].map(status => `<li><svg class="legend-line" width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${unionColor(0)}" stroke-width="3.5"${unionDash(status) ? ` stroke-dasharray="${unionDash(status)}"` : ""}/></svg>${escapeHtml(t(unionStatusKey(status)))}</li>`).join("")}</ul></section>
+      ${hasSupplementaryIntroductions ? `<section class="legend-group"><h2>${escapeHtml(t("Présentations au patriarche"))}</h2><ul><li><i class="legend-symbol introduction"></i>${escapeHtml(t("La flèche montre qui a présenté la partenaire au patriarche ; elle ne représente pas une filiation."))}</li></ul></section>` : ""}
       <section class="legend-group"><h2>${escapeHtml(t("Couleurs des lignées"))}</h2><p>${escapeHtml(t("La couleur de chaque lignée suit ses descendants."))}</p><ul>${lineageRows}</ul></section>
       <section class="legend-group"><h2>${escapeHtml(t("Code des unions"))}</h2><ul>${unionRows}</ul></section>
     ` : `<section class="legend-group"><h2>${escapeHtml(t("Couleurs des lignées"))}</h2><ul>${lineageRows}</ul></section><section class="legend-group"><h2>${escapeHtml(t("Code des unions"))}</h2><ul>${unionRows}</ul></section>`;
+    const twinGroup = twinRows
+      ? `<section class="legend-group"><h2>${escapeHtml(t("Jumeaux / jumelles"))}</h2><ul>${twinRows}</ul><p>${escapeHtml(t("Ces liens sont déclarés manuellement et ne sont jamais déduits des dates de naissance."))}</p></section>`
+      : "";
     addSheet(
       t(keyPages > 1 ? "Légende · partie {page}" : "Légende des couleurs et des liens", { page: keyPage + 1 }),
       options.treeTitle,
-      `<div class="legend-page-content">${groups}</div>`,
+      `<div class="legend-page-content">${groups}${twinGroup}</div>`,
     );
   }
 
@@ -344,8 +370,17 @@ export function buildPrintDocument(options: PrintTreeOptions) {
       const x = offsetX + (node.x + TREE_CARD_WIDTH / 2) * scaleX;
       const y = offsetY + (node.y + TREE_CARD_HEIGHT / 2) * scaleY;
       const supplementary = node.unions?.some(union => union.role === "supplementary") || false;
+      const introduction = node.unions?.find(
+        union => union.role === "supplementary" && union.introducedPartnerId === id && union.introducedById,
+      );
+      const twinNames = (node.twinPersonIds || [])
+        .filter(twinId => visiblePersonIds.has(twinId))
+        .map(twinId => names.get(twinId))
+        .filter(Boolean)
+        .join(", ");
       return `<article class="${classes.join(" ")}" id="${anchors.get(id)}" style="left:${x}px;top:${y}px">
         ${isRoot ? `<span class="root-tag">${escapeHtml(t("À l’origine de l’arbre"))}</span>` : ""}
+        ${twinNames ? `<span class="twin-tag" aria-label="${escapeHtml(t("Jumeau / jumelle de {name}", { name: twinNames }))}" title="${escapeHtml(t("Jumeau / jumelle de {name}", { name: twinNames }))}">×2</span>` : ""}
         <div class="person-name ${size}">
           <strong>${escapeHtml(person?.firstName || names.get(id))}</strong>
           ${person?.lastName ? `<span>${escapeHtml(person.lastName)}</span>` : ""}
@@ -354,6 +389,7 @@ export function buildPrintDocument(options: PrintTreeOptions) {
           <span class="identity-tag">${escapeHtml(t(genderLabelKey(person?.gender)))}</span>
           ${node.isPartner ? `<span class="identity-tag partner">${escapeHtml(t(partnerLabelKey(person?.gender, supplementary)))}</span>` : node.isLineage ? `<span class="identity-tag lineage">${escapeHtml(t("Membre de la lignée"))}</span>` : ""}
         </div>
+        ${introduction ? `<div class="intro-tag" title="${escapeHtml(t("Présentée par {name}", { name: names.get(introduction.introducedById || "") || t("personne non publiée") }))}"><span aria-hidden="true">↖</span>${escapeHtml(t("Présentée par {name}", { name: names.get(introduction.introducedById || "") || t("personne non publiée") }))}</div>` : ""}
         ${node.unions?.length ? `<div class="union-tags">${node.unions.map(union => `<span class="union-tag" style="--union-ink:${unionColor(union.slot)}" title="${escapeHtml(t(unionStatusKey(union.status)))}">U${union.number}</span>`).join("")}</div>` : ""}
         <div class="node-meta"><span>${escapeHtml(lifeDates(person, locale))}</span>${!node.isPartner ? `<span class="generation">G${node.generation + 1}</span>` : ""}</div>
         ${renderReferences(id)}
