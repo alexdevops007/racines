@@ -1,7 +1,7 @@
 # État du projet — RACINES
 
 **Version : 0.1.0**  
-**Date du constat : 29 décembre 2026**
+**Date du constat : 30 décembre 2026**
 **État : socle multi-familles compilé et testé localement. La préproduction répond aux requêtes anonymes de contrôle.**
 
 ## Périmètre livré
@@ -20,9 +20,13 @@ L’arbre privé comme l’arbre public disposent d’un mode grand écran. Le c
 
 Les arbres privés et publics regroupent les enfants par parents et distinguent les branches par la couleur des traits. Le menu **Toutes les branches** permet d’isoler les descendants d’un parent. Les grands arbres s’ouvrent à 90 % sur ordinateur et à 100 % sur mobile.
 
+Les fiches de l’arbre portent un repère textuel et coloré pour le genre, la lignée directe et les partenaires hors lignée. Quand la personne choisie comme origine n’a pas de parents connus, elle est seule sur la première rangée. Ses partenaires sont alignés juste dessous. La même structure s’applique à chaque membre de lignée qui a une union : son ou ses partenaires sont sur la rangée suivante, puis chaque groupe d’enfants se poursuit sous ses propres parents. Pour un enfant à deux parents, la mère déclarée porte l’unique descente visuelle ; sans mère, elle part du parent de lignée avec son ancrage de branche hérité. Les autres relations parentales restent enregistrées et une union existante relie les parents. Chaque lignée a une couleur dédiée qui continue chez ses descendants ; un enfant sans union enregistrée reçoit également son propre ancrage coloré. Les traits de filiation font 4 px, les unions 3,5 px, et leur épaisseur demeure stable au zoom et dans l’impression. Les partenaires hors lignée qui n’ont pas d’ancrage de lignée conservent leur décalage visuel de 48 px et n’affichent pas de numéro de génération. Un contour discontinu et une étiquette les distinguent sans s’appuyer uniquement sur la couleur. La légende accessible associe les couleurs aux lignées et décrit les genres, les filiations et les statuts d’union.
+
+Une union suppléante peut être déclarée explicitement avec la personne qui l’a présentée et une précision facultative. Cette information n’ajoute aucune filiation. L’API exige une personne de la même famille, déjà liée à l’un des partenaires par une autre union. La réponse publique masque le rôle et l’identité de la personne présentatrice si cette identité n’est pas publiée.
+
 Les sélecteurs de branches et de générations restent visibles sur les petits écrans. L’arbre accepte le zoom à deux doigts et au clavier. Les contrôles s’adaptent à la largeur du panneau, y compris en grand écran. Le menu familial mobile se ferme avec `Échap` et restitue le focus au bouton d’ouverture.
 
-Les deux arbres disposent d’un aperçu A4 paysage intégré avec zoom et navigation entre feuilles. Chaque personne figure une seule fois. Les renvois indiquent les pages des proches. Les textes, cartes et connecteurs restent vectoriels. Les portraits privés restent dans l’espace familial.
+Les deux arbres disposent d’un aperçu A4 paysage intégré avec zoom et navigation entre feuilles. Chaque personne figure une seule fois. Les renvois indiquent les pages des proches. Les textes, cartes et connecteurs restent vectoriels. Une page de légende imprimable décrit les genres, la lignée, les types de filiation et les unions numérotées. Les portraits privés restent dans l’espace familial.
 
 L’interface est disponible en français, anglais et lingala, avec le français par défaut. Les URLs privées, publiques et d’invitation portent `/fr`, `/en` ou `/ln`. La préférence est conservée dans le navigateur ; les données familiales restent des documents MongoDB uniques, indépendants de la langue d’affichage.
 
@@ -30,10 +34,10 @@ Le chargement d’une session existante passe par `/api/workspace`. La connexion
 
 ## Vérifications confirmées
 
-| Vérification | État au 29 décembre 2026 |
+| Vérification | État au 30 décembre 2026 |
 | --- | --- |
-| Règles, placement, ordre des fratries, statistiques, lignée, URLs et configuration | **24 tests sur 24 réussis**, dont le scénario à 19 personnes réparties sur quatre générations et deux fratries voisines |
-| Routes, séparation plateforme/familles, publication, modification des liens, miniatures et proxy Express/Supertest | **29 tests sur 29 réussis**, avec `RACINES_TEST_DB=memory` explicite |
+| Règles, placement, ordre des fratries, statistiques, lignée, unions suppléantes, URLs et configuration | **32 tests sur 32 réussis**, dont l’espacement des branches d’un arbre synthétique de 76 personnes, les couleurs distinctes transmises aux descendants, les partenaires sous chaque membre de lignée, l’ancrage maternel et la conservation des filiations |
+| Routes, séparation plateforme/familles, publication, modification des liens, unions suppléantes, miniatures et proxy Express/Supertest | **30 tests sur 30 réussis**, avec `RACINES_TEST_DB=memory` explicite |
 | Partage et édition sur mobile | Chromium à 390 × 844 px. Sélection et copie du lien, consultation anonyme de 2 fiches, FR/EN/LN, correction d’une filiation et d’une union, rejet d’une inversion incompatible. Désactivation confirmée sur ordinateur. |
 | Connexion et premier affichage de 14 personnes | Médiane de 3 essais sur chaque version dans Chromium avec 150 ms de latence simulée par requête API. **386 → 237 ms**, 2 → 1 requête après soumission. Page publique **193 → 179 ms**, 1 requête. |
 | Préproduction existante | `/fr`, une route publique de test et `/api/health` répondent 200. Un arbre inexistant répond 404 via l’API. Les modifications du 29 décembre sont locales. |
@@ -51,6 +55,7 @@ Le chargement d’une session existante passe par `/api/workspace`. La connexion
 | Affichage/masquage du mot de passe | Icône œil testée au clavier et au clic à 390 × 844 px ; valeur conservée pendant le basculement puis effacée au changement de session |
 | Nettoyage des anciens espaces locaux | « Famille paternelle » et « Famille maternelle » confirmées vides puis supprimées avec leurs deux adhésions centrales résiduelles ; **0 restante** |
 | Ordre des enfants | Fratries classées de l’aîné au plus jeune par leur propre date de naissance ; partenaire plus âgé, ascendance du partenaire, nombres différents de descendants et date inconnue couverts par un test de régression |
+| Organigramme depuis l’origine | Fondateur seul en haut ; chaque membre de lignée au-dessus de ses partenaires, enfants sous leur groupe parental propre ; trois générations, partenaires multiples et absence de chevauchement couverts par `npm test` |
 | Statistiques familiales | Total, hommes, femmes, autres, vivants et décédés affichés dans « Les membres » ; genres non précisés signalés séparément et isolation par famille testée |
 | Préproduction Render/Vercel | Guide source et PDF de 12 pages générés ; proxy Vercel `/api` et générateur privé `.env.preprod` préparés, sans connexion réelle aux fournisseurs |
 | Configuration Atlas locale | URI `mongodb+srv` détectée ; Compose corrigé pour la respecter et contrôle des valeurs modèles ajouté. La connexion n’est pas encore validable car `<db_password>` est toujours présent dans le fichier privé |
@@ -59,8 +64,9 @@ Le chargement d’une session existante passe par `/api/workspace`. La connexion
 | Impression PDF de l’arbre | Chromium, aperçu au clavier à 390 × 844 px. Arbres fictifs de 8, 19 et 255 personnes sur respectivement 1, 4 et 51 pages A4 paysage, plan compris. Aucune fiche coupée ou répétée et aucune image matricielle. |
 | Lecture des branches | Chromium à 1440 × 900 px. Fiches de 162 px de large à 90 %. Sélection d’une branche de 10 personnes puis retour aux 19 personnes. |
 | Adaptation aux écrans | Dix dimensions de 320 × 568 à 1920 × 1080 dans Chromium. Navigation et formulaires, filtres, partage, administration et arbres sans débordement horizontal de page. Zoom tactile, clavier, sortie du menu avec `Échap` et recentrage contrôlés. |
+| Repères visuels de l’arbre | Genres identifiés par couleur et étiquette textuelle ; partenaires à bordure discontinue dans leur génération ; légende ouvrable au clavier. L’aperçu PDF contient une légende imprimable. Contrôle Chromium antérieur à 1440 × 900 px et 390 × 844 px, sans débordement horizontal mobile. |
 | Rapidité du chargement | Chromium, compilation réelle et API Express sur base de test en mémoire avec délai de 120 ms par requête : **7 → 1** appels au démarrage, médiane de 3 chargements **418 → 176 ms** pour 14 membres. Navigation clavier à 390 × 844 px : récits 1 appel, galerie 1, administration 2, annuaire/arbre 0. Arbre public et catalogue central : 1 appel chacun. Accès révoqué : données effacées et nouvel état vérifié. Miniatures 640 px et compatibilité des anciennes photos vérifiées par les tests API. |
-| Serveur de développement local actif | Lecture seule via `localhost:3000` : `/fr` HTTP 200 en 12 ms, `/api/health` HTTP 200 en 104 ms, `/api/workspace` anonyme HTTP 401 en 6 ms. Ces mesures HTTP ne couvrent pas le rendu d'une famille réelle. |
+| Serveur de développement local | Au contrôle du 30 décembre, `localhost:3000` refusait la connexion ; aucune vérification visuelle navigateur de cette modification n’est revendiquée. |
 
 Les tests HTTP utilisent la véritable application Express avec un adaptateur de base en mémoire et un stockage média simulé. Ils ne valident pas la persistance d’un serveur MongoDB réel. Le détail des résultats et de leurs limites figure dans [docs/VALIDATION.md](docs/VALIDATION.md).
 

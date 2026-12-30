@@ -17,6 +17,7 @@ import {
   pathWithoutLocale,
   TREE_CARD_WIDTH,
   TREE_CARD_HEIGHT,
+  TREE_ROW_PITCH,
 } from "../packages/domain/index.js";
 
 const p = (id, familyId = "a", birthDate = "") => ({
@@ -220,6 +221,404 @@ test("unions permit multiple partners over time but reject duplicate pair and an
   );
 });
 
+test("a supplementary partner stays in the founder's partner tier and never creates parentage", () => {
+  const data = {
+    persons: [
+      { ...p("wife", "a", "1950-01-01"), gender: "female" },
+      { ...p("husband", "a", "1948-01-01"), gender: "male" },
+      { ...p("supplement", "a", "1954-01-01"), gender: "female" },
+      p("child", "a", "1980-01-01"),
+      p("unrelated"),
+    ],
+    unions: [union("wife", "husband")],
+    parentLinks: [link("wife", "child"), link("husband", "child")],
+  };
+  const supplementary = union("husband", "supplement", {
+    role: "supplementary",
+    introducedById: "wife",
+    supplementNote: "Présentée par la première épouse.",
+  });
+  assert.equal(validateUnion(data, supplementary), true);
+  rejects(
+    () => validateUnion(data, { ...supplementary, introducedById: "unrelated" }),
+    "UNION_INTRODUCER",
+  );
+
+  const result = layoutTree({
+    ...data,
+    unions: [...data.unions, supplementary],
+    rootPersonId: "wife",
+  });
+  const nodes = new Map(result.nodes.map(node => [node.personId, node]));
+  const parentEdges = result.edges.filter(edge => edge.type === "parent");
+  assert.deepEqual(
+    parentEdges.map(edge => edge.source).sort(),
+    ["husband", "wife"],
+  );
+  assert.equal(nodes.get("wife").generation, nodes.get("husband").generation);
+  assert.equal(nodes.get("husband").generation, nodes.get("supplement").generation);
+  assert.equal(nodes.get("child").generation, nodes.get("wife").generation + 1);
+  assert.equal(nodes.get("husband").y - nodes.get("wife").y, TREE_ROW_PITCH);
+  assert.equal(nodes.get("supplement").y - nodes.get("wife").y, TREE_ROW_PITCH);
+  assert.equal(nodes.get("child").y - nodes.get("husband").y, TREE_ROW_PITCH);
+  assert.ok(nodes.get("wife").y < nodes.get("husband").y);
+  assert.equal(nodes.get("wife").isLineage, true);
+  assert.equal(nodes.get("husband").isPartner, true);
+  assert.equal(nodes.get("supplement").isPartner, true);
+  assert.deepEqual(nodes.get("husband").unions.map(item => item.number), [1, 2]);
+  const unions = result.edges.filter(edge => edge.type === "union");
+  assert.equal(new Set(unions.map(edge => edge.slot)).size, 2);
+  assert.equal(unions.find(edge => edge.source === "wife" || edge.target === "wife").number, 1);
+  assert.ok(unions.some(edge => edge.role === "supplementary" && edge.introducedById === "wife"));
+});
+
+test("the family origin is alone above partners and all descendant branches stay with their lineage parent", () => {
+  const persons = [
+    { ...p("founder"), gender: "male" },
+    { ...p("partner-a"), gender: "female" },
+    { ...p("partner-b"), gender: "female" },
+    p("child-a", "a", "1980-01-01"),
+    p("child-b", "a", "1985-01-01"),
+    p("grandchild", "a", "2010-01-01"),
+    p("child-a-partner", "a", "1981-01-01"),
+    p("grandchild-partner", "a", "2011-01-01"),
+    p("great-grandchild", "a", "2015-01-01"),
+  ];
+  const parentLinks = [
+    link("founder", "child-a"),
+    link("partner-a", "child-a"),
+    link("founder", "child-b"),
+    link("partner-b", "child-b"),
+    link("child-a", "grandchild"),
+    link("child-a-partner", "grandchild"),
+    link("grandchild", "great-grandchild"),
+    link("grandchild-partner", "great-grandchild"),
+  ];
+  const unions = [
+    union("founder", "partner-a"),
+    union("founder", "partner-b"),
+    union("child-a", "child-a-partner"),
+    union("grandchild", "grandchild-partner"),
+  ];
+  const result = layoutTree({ persons, parentLinks, unions, rootPersonId: "founder" });
+  const nodes = new Map(result.nodes.map((node) => [node.personId, node]));
+  const center = (id) => nodes.get(id).x + TREE_CARD_WIDTH / 2;
+  assert.equal(nodes.get("founder").y, Math.min(...result.nodes.map((node) => node.y)));
+  assert.ok(result.nodes.filter((node) => node.personId !== "founder").every((node) => node.y > nodes.get("founder").y));
+  assert.equal(nodes.get("partner-a").y, nodes.get("founder").y + TREE_ROW_PITCH);
+  assert.equal(nodes.get("partner-b").y, nodes.get("partner-a").y);
+  assert.equal(nodes.get("child-a").y, nodes.get("partner-a").y + TREE_ROW_PITCH);
+  assert.equal(
+    nodes.get("child-a-partner").y,
+    nodes.get("child-a").y + TREE_ROW_PITCH,
+  );
+  assert.equal(nodes.get("child-b").y, nodes.get("child-a").y);
+  assert.equal(
+    nodes.get("grandchild").y,
+    nodes.get("child-a-partner").y + TREE_ROW_PITCH,
+  );
+  assert.equal(
+    nodes.get("grandchild-partner").y,
+    nodes.get("grandchild").y + TREE_ROW_PITCH,
+  );
+  assert.equal(
+    nodes.get("great-grandchild").y,
+    nodes.get("grandchild-partner").y + TREE_ROW_PITCH,
+  );
+  assert.ok(center("child-a") < center("child-b"));
+  assert.equal(
+    (center("grandchild") + center("grandchild-partner")) / 2,
+    center("child-a"),
+  );
+  assert.equal(center("great-grandchild"), center("grandchild"));
+  assert.equal(
+    (center("child-a") + center("child-a-partner")) / 2,
+    center("partner-a"),
+  );
+  assert.equal(center("child-b"), center("partner-b"));
+  assert.deepEqual(
+    result.edges.filter((edge) => edge.type === "parent" && edge.target === "child-a").map((edge) => edge.source).sort(),
+    ["founder", "partner-a"],
+  );
+  const childAEdges = result.edges.filter(
+    (edge) => edge.type === "parent" && edge.target === "child-a",
+  );
+  assert.equal(childAEdges.filter((edge) => edge.path).length, 1);
+  assert.deepEqual(childAEdges[0].parentIds, ["founder", "partner-a"]);
+  assert.deepEqual(childAEdges[0].parentLinkIds, ["founder-child-a", "partner-a-child-a"]);
+  assert.deepEqual(
+    result.edges.filter((edge) => edge.type === "parent" && edge.target === "child-b").map((edge) => edge.source).sort(),
+    ["founder", "partner-b"],
+  );
+  const branchA = result.edges.find(
+    (edge) => edge.type === "union" && edge.source === "founder" && edge.target === "partner-a",
+  ).slot;
+  const branchB = result.edges.find(
+    (edge) => edge.type === "union" && edge.source === "founder" && edge.target === "partner-b",
+  ).slot;
+  assert.notEqual(branchA, branchB);
+  assert.ok(
+    result.edges
+      .filter((edge) => edge.type === "parent" && edge.target === "child-a")
+      .every((edge) => edge.branchSlot === branchA),
+  );
+  assert.ok(
+    result.edges
+      .filter((edge) => edge.type === "parent" && edge.target === "grandchild")
+      .every((edge) => edge.branchSlot === branchA),
+  );
+  assert.ok(
+    result.edges
+      .filter((edge) => edge.type === "parent" && edge.target === "great-grandchild")
+      .every((edge) => edge.branchSlot === branchA),
+  );
+  const childAUnion = result.edges.find(
+    (edge) => edge.type === "union" && edge.source === "child-a",
+  );
+  assert.notEqual(childAUnion.slot, branchA);
+  const grandchildUnion = result.edges.find(
+    (edge) => edge.type === "union" && edge.source === "grandchild",
+  );
+  assert.notEqual(grandchildUnion.slot, branchA);
+  for (const [index, node] of result.nodes.entries()) {
+    for (const other of result.nodes.slice(index + 1)) {
+      const overlaps =
+        node.x < other.x + TREE_CARD_WIDTH &&
+        node.x + TREE_CARD_WIDTH > other.x &&
+        node.y < other.y + TREE_CARD_HEIGHT &&
+        node.y + TREE_CARD_HEIGHT > other.y;
+      assert.equal(overlaps, false, `${node.personId} overlaps ${other.personId}`);
+    }
+  }
+});
+
+test("two recorded parents without an union share one visual filiation connector", () => {
+  const result = layoutTree({
+    persons: [p("parent-a"), p("parent-b"), p("child", "a", "2000-01-01")],
+    parentLinks: [link("parent-a", "child"), link("parent-b", "child")],
+    rootPersonId: "parent-a",
+  });
+  const parentEdges = result.edges.filter(
+    (edge) => edge.type === "parent" && edge.target === "child",
+  );
+  assert.equal(parentEdges.length, 2);
+  assert.equal(parentEdges.filter((edge) => edge.path).length, 1);
+  assert.ok(parentEdges.find((edge) => edge.source === "parent-a").path);
+  assert.equal(parentEdges.find((edge) => edge.source === "parent-b").path, "");
+  assert.deepEqual(parentEdges[0].parentIds, ["parent-a", "parent-b"]);
+  assert.deepEqual(parentEdges[0].parentLinkIds, ["parent-a-child", "parent-b-child"]);
+  assert.equal(result.edges.filter((edge) => edge.type === "union").length, 0);
+});
+
+test("without a recorded mother, the child descent uses the lineage parent and keeps the branch color", () => {
+  const result = layoutTree({
+    persons: [p("lineage-parent"), p("other-parent"), p("child", "a", "2000-01-01")],
+    unions: [union("lineage-parent", "other-parent")],
+    parentLinks: [
+      link("lineage-parent", "child"),
+      link("other-parent", "child"),
+    ],
+    rootPersonId: "lineage-parent",
+  });
+  const parentEdges = result.edges.filter(
+    (edge) => edge.type === "parent" && edge.target === "child",
+  );
+  const unionEdge = result.edges.find((edge) => edge.type === "union");
+  assert.ok(parentEdges.find((edge) => edge.source === "lineage-parent").path);
+  assert.equal(parentEdges.find((edge) => edge.source === "other-parent").path, "");
+  assert.equal(parentEdges[0].branchSlot, unionEdge.slot);
+});
+
+test("lineages without recorded unions get distinct colors that continue through descendants", () => {
+  const result = layoutTree({
+    persons: [
+      p("origin"),
+      p("child-a", "a", "1980-01-01"),
+      p("child-b", "a", "1982-01-01"),
+      p("grandchild-a", "a", "2005-01-01"),
+      p("grandchild-b", "a", "2007-01-01"),
+    ],
+    unions: [],
+    parentLinks: [
+      link("origin", "child-a"),
+      link("origin", "child-b"),
+      link("child-a", "grandchild-a"),
+      link("child-b", "grandchild-b"),
+    ],
+    rootPersonId: "origin",
+  });
+  const branchSlot = (childId) => result.edges.find(
+    (edge) => edge.type === "parent" && edge.target === childId,
+  )?.branchSlot;
+  assert.notEqual(branchSlot("child-a"), branchSlot("child-b"));
+  assert.equal(branchSlot("grandchild-a"), branchSlot("child-a"));
+  assert.equal(branchSlot("grandchild-b"), branchSlot("child-b"));
+});
+
+test("every lineage member places each partner below them and each child below the correct partner", () => {
+  const persons = [
+    { ...p("founder"), gender: "male" },
+    { ...p("lineage-child", "a", "1980-01-01"), gender: "male" },
+    { ...p("wife-a", "a", "1982-01-01"), gender: "female" },
+    { ...p("wife-b", "a", "1984-01-01"), gender: "female" },
+    p("child-a", "a", "2005-01-01"),
+    p("child-b", "a", "2008-01-01"),
+  ];
+  const result = layoutTree({
+    persons,
+    rootPersonId: "founder",
+    unions: [
+      union("lineage-child", "wife-a"),
+      union("lineage-child", "wife-b"),
+    ],
+    parentLinks: [
+      link("founder", "lineage-child"),
+      link("lineage-child", "child-a"),
+      link("wife-a", "child-a"),
+      link("lineage-child", "child-b"),
+      link("wife-b", "child-b"),
+    ],
+  });
+  const nodes = new Map(result.nodes.map((node) => [node.personId, node]));
+  assert.equal(nodes.get("wife-a").y, nodes.get("lineage-child").y + TREE_ROW_PITCH);
+  assert.equal(nodes.get("wife-b").y, nodes.get("lineage-child").y + TREE_ROW_PITCH);
+  assert.equal(nodes.get("child-a").y, nodes.get("wife-a").y + TREE_ROW_PITCH);
+  assert.equal(nodes.get("child-b").y, nodes.get("wife-b").y + TREE_ROW_PITCH);
+  assert.ok(nodes.get("child-a").x < nodes.get("child-b").x);
+  for (const [index, node] of result.nodes.entries()) {
+    for (const other of result.nodes.slice(index + 1)) {
+      const overlaps =
+        node.x < other.x + TREE_CARD_WIDTH &&
+        node.x + TREE_CARD_WIDTH > other.x &&
+        node.y < other.y + TREE_CARD_HEIGHT &&
+        node.y + TREE_CARD_HEIGHT > other.y;
+      assert.equal(overlaps, false, `${node.personId} overlaps ${other.personId}`);
+    }
+  }
+});
+
+test("large family branches reserve independent space instead of overlapping cards", () => {
+  const persons = [{ ...p("origin"), gender: "male" }];
+  const unions = [];
+  const parentLinks = [];
+  const childCountForBranch = (branch) =>
+    branch === 0 ? 6 : branch < 3 ? 4 : 3;
+  for (let branch = 0; branch < 6; branch++) {
+    const partnerId = `partner-${branch}`;
+    persons.push({ ...p(partnerId, "a", `195${branch}-01-01`), gender: "female" });
+    unions.push(union("origin", partnerId));
+    const childCount = childCountForBranch(branch);
+    for (let childIndex = 0; childIndex < childCount; childIndex++) {
+      const childId = `child-${branch}-${childIndex}`;
+      const childPartnerId = `child-partner-${branch}-${childIndex}`;
+      const grandchildId = `grandchild-${branch}-${childIndex}`;
+      persons.push(
+        p(childId, "a", `${1970 + branch * 4 + childIndex}-01-01`),
+        { ...p(childPartnerId, "a", `198${childIndex}-03-01`), gender: "female" },
+        p(grandchildId, "a", `200${childIndex}-01-01`),
+      );
+      unions.push(union(childId, childPartnerId));
+      parentLinks.push(
+        link("origin", childId),
+        link(partnerId, childId),
+        link(childId, grandchildId),
+        link(childPartnerId, grandchildId),
+      );
+    }
+  }
+  const result = layoutTree({
+    persons,
+    unions,
+    parentLinks,
+    rootPersonId: "origin",
+  });
+  assert.equal(result.nodes.length, 76);
+  const nodes = new Map(result.nodes.map((node) => [node.personId, node]));
+  const rootPartnerY = nodes.get("partner-0").y;
+  assert.ok(rootPartnerY - nodes.get("origin").y >= TREE_ROW_PITCH);
+  for (let branch = 0; branch < 6; branch++) {
+    const partnerId = `partner-${branch}`;
+    assert.equal(nodes.get(partnerId).y, rootPartnerY);
+    for (let childIndex = 0; childIndex < childCountForBranch(branch); childIndex++) {
+      const childId = `child-${branch}-${childIndex}`;
+      const childPartnerId = `child-partner-${branch}-${childIndex}`;
+      const grandchildId = `grandchild-${branch}-${childIndex}`;
+      assert.equal(nodes.get(childId).y, nodes.get(partnerId).y + TREE_ROW_PITCH);
+      assert.equal(nodes.get(childPartnerId).y, nodes.get(childId).y + TREE_ROW_PITCH);
+      assert.equal(nodes.get(grandchildId).y, nodes.get(childPartnerId).y + TREE_ROW_PITCH);
+    }
+  }
+  const branchBounds = (branch) => {
+    const members = result.nodes.filter((node) =>
+      node.personId === `partner-${branch}` ||
+      node.personId.startsWith(`child-${branch}-`) ||
+      node.personId.startsWith(`child-partner-${branch}-`) ||
+      node.personId.startsWith(`grandchild-${branch}-`),
+    );
+    return {
+      left: Math.min(...members.map((node) => node.x)),
+      right: Math.max(...members.map((node) => node.x + TREE_CARD_WIDTH)),
+    };
+  };
+  assert.ok(branchBounds(0).right + 100 < branchBounds(1).left);
+  for (const [index, node] of result.nodes.entries()) {
+    for (const other of result.nodes.slice(index + 1)) {
+      const overlaps =
+        node.x < other.x + TREE_CARD_WIDTH &&
+        node.x + TREE_CARD_WIDTH > other.x &&
+        node.y < other.y + TREE_CARD_HEIGHT &&
+        node.y + TREE_CARD_HEIGHT > other.y;
+      assert.equal(overlaps, false, `${node.personId} overlaps ${other.personId}`);
+    }
+  }
+});
+
+test("a mother anchors the single child descent, while the founder stays connected by union", () => {
+  const persons = [
+    { ...p("founder"), gender: "male" },
+    { ...p("mother"), gender: "female" },
+    p("child", "a", "1980-01-01"),
+  ];
+  const result = layoutTree({
+    persons,
+    unions: [union("founder", "mother")],
+    parentLinks: [link("founder", "child"), link("mother", "child")],
+    rootPersonId: "founder",
+  });
+  const nodes = new Map(result.nodes.map((node) => [node.personId, node]));
+  const root = nodes.get("founder");
+  const mother = nodes.get("mother");
+  const child = nodes.get("child");
+  const motherPath = result.edges.find(
+    (edge) => edge.type === "parent" && edge.source === "mother",
+  ).path;
+  const fatherPath = result.edges.find(
+    (edge) => edge.type === "parent" && edge.source === "founder",
+  ).path;
+  assert.ok(motherPath);
+  assert.equal(fatherPath, "");
+  assert.equal(
+    result.edges.filter((edge) => edge.type === "parent" && edge.target === "child" && edge.path).length,
+    1,
+  );
+  const coordinates = motherPath.match(/-?\d+(?:\.\d+)?/g).map(Number);
+  const rootCenterX = root.x + TREE_CARD_WIDTH / 2;
+  const motherCenterX = mother.x + TREE_CARD_WIDTH / 2;
+  assert.equal(root.x, mother.x);
+  assert.equal(child.x, mother.x);
+  assert.equal(coordinates[0], motherCenterX);
+  assert.equal(coordinates[1], mother.y + TREE_CARD_HEIGHT);
+  assert.equal(rootCenterX, motherCenterX);
+  const unionCoordinates = result.edges
+    .find((edge) => edge.type === "union")
+    .path.match(/-?\d+(?:\.\d+)?/g)
+    .map(Number);
+  assert.equal(unionCoordinates[0], rootCenterX);
+  assert.equal(unionCoordinates[1], root.y + TREE_CARD_HEIGHT);
+  assert.equal(unionCoordinates.at(-2), rootCenterX);
+  assert.equal(unionCoordinates.at(-1), mother.y);
+});
+
 test("a later parental link cannot turn existing spouses into ancestor and descendant", () => {
   const data = {
     persons: [p("a"), p("b"), p("child")],
@@ -349,7 +748,7 @@ test("siblings are ordered only by their own birth dates, never by partners or d
     withPartnerAsRoot.nodes.find((node) => node.id === id).x;
   assert.ok(rootedX("eldest") < rootedX("middle"));
   assert.ok(rootedX("middle") < rootedX("youngest"));
-  assert.ok(rootedX("eldest") < rootedX("eldest-partner"));
+  assert.equal(rootedX("eldest"), rootedX("eldest-partner"));
 });
 
 test("neighbouring branches keep their children together despite interleaved birth dates and uneven descendants", () => {
@@ -396,11 +795,9 @@ test("touching unrelated parental branches do not share a horizontal junction", 
   const celeste = result.edges.find(
     (edge) => edge.source === "mat-celeste" && edge.target === "mat-lea",
   );
-  const horizontalJunction = (path) =>
-    Number(path.match(/Q [-\d.]+ ([-\d.]+)/)[1]);
   assert.notEqual(
-    horizontalJunction(esther.path),
-    horizontalJunction(celeste.path),
+    esther.junctionY,
+    celeste.junctionY,
   );
 });
 

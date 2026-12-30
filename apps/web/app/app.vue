@@ -264,6 +264,18 @@ const partnerRelations = computed(() =>
     }))
     .filter((r) => r.person),
 );
+const supplementaryIntroducers = computed(() => {
+  const endpoints = [selectedId.value, form.value.personId].filter(Boolean);
+  return persons.value.filter((person) =>
+    person.id !== selectedId.value &&
+    person.id !== form.value.personId &&
+    unions.value.some((union) =>
+      union.id !== editId.value &&
+      union.partnerIds.includes(person.id) &&
+      union.partnerIds.some((id: string) => endpoints.includes(id)),
+    ),
+  );
+});
 const roleNames = computed<Record<string, string>>(() => ({
   admin: t("Administrateur"),
   editor: t("Contributeur"),
@@ -389,6 +401,9 @@ function openModal(name: string, data?: any) {
       status: data?.union?.status || "married",
       startDate: data?.union?.startDate || "",
       endDate: data?.union?.endDate || "",
+      role: data?.union?.role || "primary",
+      introducedById: data?.union?.introducedById || "",
+      supplementNote: data?.union?.supplementNote || "",
     };
     editId.value = data?.link?.id || data?.union?.id || "";
   }
@@ -484,7 +499,7 @@ async function submitPerson() {
 }
 async function submitRelation() {
   await perform(async () => {
-    const { type, personId, kind, partnerIds, status, startDate, endDate } = form.value;
+    const { type, personId, kind, partnerIds, status, startDate, endDate, role, introducedById, supplementNote } = form.value;
     if (!personId)
       throw new Error(t("Choisissez une personne à relier."));
     const id = editId.value || undefined;
@@ -496,6 +511,9 @@ async function submitRelation() {
         status,
         startDate,
         endDate,
+        role,
+        introducedById: role === "supplementary" ? introducedById : "",
+        supplementNote: role === "supplementary" ? supplementNote : "",
       }, id);
       return;
     }
@@ -1717,7 +1735,7 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
                 item.union.startDate
                   ? " · " + item.union.startDate.slice(0, 4)
                   : ""
-              }}</small
+              }}{{ item.union.role === "supplementary" ? " · " + t("Suppléante") : "" }}{{ item.union.introducedById ? " · " + t("Présentée par {name}", { name: personName(persons.find((person) => person.id === item.union.introducedById)) }) : "" }}</small
             ></span
           ></button
         ><button
@@ -1961,7 +1979,22 @@ onBeforeUnmount(() => narrowLayout?.removeEventListener("change", resetMenuLayou
         </div>
         <p class="form-hint">
           <Info :size="15" />{{ t("Une union n’ajoute pas automatiquement de lien de parenté avec les enfants.") }}
-        </p></template
+        </p>
+        <label>{{ t("Place dans l’union") }}<select v-model="form.role">
+          <option value="primary">{{ t("Union principale") }}</option>
+          <option value="supplementary">{{ t("Union suppléante") }}</option>
+        </select></label>
+        <template v-if="form.role === 'supplementary'">
+          <label>{{ t("Présentée par") }}<select v-model="form.introducedById" required>
+            <option disabled value="">{{ t("Choisir la personne qui l’a présentée") }}</option>
+            <option v-for="person in supplementaryIntroducers" :key="person.id" :value="person.id">{{ personName(person) }}</option>
+          </select></label>
+          <p class="form-hint">
+            <Info :size="15" />{{ t("La personne qui la présente doit déjà être liée par une union à l’un des deux partenaires. Cette indication ne crée aucun lien parent-enfant.") }}
+          </p>
+          <label class="span-2">{{ t("Précision sur cette suppléance (facultatif)") }}<textarea v-model="form.supplementNote" rows="2" maxlength="600" /></label>
+        </template>
+        </template
       ><label v-else
         >{{ t("Type de filiation") }}<select v-model="form.kind">
           <option value="biological">{{ t("Filiation biologique") }}</option>

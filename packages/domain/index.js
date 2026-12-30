@@ -3,11 +3,12 @@
  * Demonstration records are fictional and are never the user's actual family.
  */
 export const TREE_CARD_WIDTH = 180;
-export const TREE_CARD_HEIGHT = 96;
-export const TREE_ROW_PITCH = 196;
-const CARD_GAP = 28;
-const GROUP_GAP = 52;
-const PADDING = 32;
+export const TREE_CARD_HEIGHT = 124;
+export const TREE_ROW_PITCH = 300;
+export const TREE_PARTNER_OFFSET = 48;
+const CARD_GAP = 48;
+const GROUP_GAP = 112;
+const PADDING = 56;
 const KINDS = new Set(["biological", "adoptive", "guardian"]);
 const UNION_STATUSES = new Set([
   "married",
@@ -125,8 +126,8 @@ export function publicTree(family, { persons, unions, parentLinks }) {
     persons: visible,
     unions: unions
       .filter(union => union.familyId === family.id && union.partnerIds.every(id => ids.has(id)))
-      .map(({ id, familyId, partnerIds, status, startDate, endDate }) =>
-        ({ id, familyId, partnerIds, status, startDate, endDate })),
+      .map(({ id, familyId, partnerIds, status, startDate, endDate, role, introducedById }) =>
+        ({ id, familyId, partnerIds, status, startDate, endDate, role: role === "supplementary" && ids.has(introducedById) ? "supplementary" : "primary", introducedById: ids.has(introducedById) ? introducedById : "" })),
     parentLinks: parentLinks
       .filter(link => link.familyId === family.id && ids.has(link.parentId) && ids.has(link.childId))
       .map(({ id, familyId, parentId, childId, kind }) =>
@@ -347,6 +348,9 @@ export function validateUnion(data, candidate) {
   }
   if (!UNION_STATUSES.has(candidate.status))
     fail("UNION_STATUS", "Choisis un statut d’union valide.");
+  const unionRole = candidate.role || "primary";
+  if (unionRole !== "primary" && unionRole !== "supplementary")
+    fail("UNION_ROLE", "Choisis une place dans l’union valide.");
   const [a, b] = candidate.partnerIds;
   const people = familyPeople(data, candidate.familyId);
   if (!people.has(a) || !people.has(b))
@@ -361,6 +365,17 @@ export function validateUnion(data, candidate) {
       u.familyId === candidate.familyId &&
       (!candidate.id || u.id !== candidate.id),
   );
+  const introducedById = text(candidate.introducedById);
+  if (unionRole === "supplementary") {
+    if (!introducedById || !people.has(introducedById) || [a, b].includes(introducedById))
+      fail("UNION_INTRODUCER", "Indique une personne de la famille qui a présenté ce partenaire.");
+    if (!unions.some((union) =>
+      union.partnerIds.includes(introducedById) && union.partnerIds.some((id) => id === a || id === b),
+    ))
+      fail("UNION_INTRODUCER", "La personne qui présente ce partenaire doit déjà être liée à l’un des deux partenaires par une union renseignée.");
+  } else if (introducedById) {
+    fail("UNION_INTRODUCER", "Seule une union suppléante peut préciser qui a présenté le partenaire.");
+  }
   if (
     unions.some((u) => u.partnerIds.includes(a) && u.partnerIds.includes(b))
   ) {
@@ -557,7 +572,7 @@ function graphComponents(people, unions, links, mergePartners) {
     child.childPersonIds.add(link.childId);
     if (!parentsByChildPerson.has(link.childId))
       parentsByChildPerson.set(link.childId, new Set());
-    parentsByChildPerson.get(link.childId).add(parent.id);
+    parentsByChildPerson.get(link.childId).add(link.parentId);
   }
   for (const [childId, parentIds] of parentsByChildPerson) {
     const child = map.get(dsu.find(childId));
@@ -582,10 +597,13 @@ function graphComponents(people, unions, links, mergePartners) {
 }
 
 /**
- * Layered genealogy layout, one card per person. Partners form same-rank units.
- * Pedigree collapse and unusual cross-generation unions can prevent same-rank
- * units. In that case the layout falls back to individual ranks, preserving all
- * people and drawing the union between its actual ranks instead of hiding data.
+ * Layered genealogy layout, one card per person. A selected founder with no
+ * known parents stands alone above the partner row. Each lineage person's
+ * union partners occupy the next visual row, with descendants placed below
+ * their recorded parent group. Logical generations remain independent of
+ * these visual partner rows.
+ * Pedigree collapse and cross-generation unions can prevent same-rank units;
+ * the layout then falls back to individual ranks without hiding anyone.
  */
 export function layoutTree(input = {}) {
   const seen = new Set();
@@ -625,6 +643,9 @@ export function layoutTree(input = {}) {
       }
   }
   const components = graph.map;
+  const componentByPerson = new Map();
+  for (const component of components.values())
+    for (const person of component.people) componentByPerson.set(person.id, component);
   const siblingGroupComponents = new Map();
   for (const component of components.values()) {
     for (const key of component.siblingAnchors.keys()) {
@@ -633,12 +654,14 @@ export function layoutTree(input = {}) {
       siblingGroupComponents.get(key).add(component.id);
     }
   }
-  const preferredSiblingPersonId = (component) => {
-    const entry = [...component.siblingAnchors.entries()].sort(
+  const preferredSiblingEntry = (component) =>
+    [...component.siblingAnchors.entries()].sort(
       ([aKey], [bKey]) =>
         siblingGroupComponents.get(bKey).size -
           siblingGroupComponents.get(aKey).size || aKey.localeCompare(bKey),
     )[0];
+  const preferredSiblingPersonId = (component) => {
+    const entry = preferredSiblingEntry(component);
     if (!entry) return "";
     return [...entry[1]]
       .map((id) => byId.get(id))
@@ -646,6 +669,160 @@ export function layoutTree(input = {}) {
       .sort(comparePeople)[0]?.id;
   };
   const root = input.rootPersonId;
+  const rootComponent = root ? componentByPerson.get(root) : null;
+  const rootIsTop = Boolean(rootComponent && rootComponent.rank === 0);
+  const rootHasPartners = rootIsTop && unions.some((u) => u.partnerIds.includes(root));
+  const lineageIds = root && byId.has(root)
+    ? new Set(getLineagePersonIds({ persons: people, unions, parentLinks: links }, root, "all", false))
+    : new Set();
+  const parentIdsByChild = new Map();
+  for (const link of links) {
+    if (!parentIdsByChild.has(link.childId)) parentIdsByChild.set(link.childId, new Set());
+    parentIdsByChild.get(link.childId).add(link.parentId);
+  }
+  const branchAnchorPersonIds = new Set(root ? [root] : []);
+  const partnerIds = new Set();
+  const connectedByUnion = new Set(lineageIds);
+  let expandedUnionNetwork = true;
+  while (expandedUnionNetwork) {
+    expandedUnionNetwork = false;
+    for (const union of unions) {
+      if (!union.partnerIds.some(id => connectedByUnion.has(id))) continue;
+      for (const id of union.partnerIds) {
+        if (!connectedByUnion.has(id)) {
+          connectedByUnion.add(id);
+          expandedUnionNetwork = true;
+        }
+      }
+    }
+  }
+  for (const id of connectedByUnion) if (!lineageIds.has(id)) partnerIds.add(id);
+  const orderedUnions = [...unions].sort((a, b) => a.id.localeCompare(b.id));
+  const usedUnionSlots = new Map();
+  const unionVisuals = new Map();
+  for (const [index, union] of orderedUnions.entries()) {
+    const [a, b] = union.partnerIds;
+    let slot = 0;
+    while (usedUnionSlots.get(a)?.has(slot) || usedUnionSlots.get(b)?.has(slot)) slot++;
+    for (const personId of [a, b]) {
+      if (!usedUnionSlots.has(personId)) usedUnionSlots.set(personId, new Set());
+      usedUnionSlots.get(personId).add(slot);
+    }
+    unionVisuals.set(union.id, { slot });
+  }
+  const parentAnchorIds = (parentIds) => {
+    const maternalParentIds = parentIds
+      .filter((id) => byId.get(id)?.gender === "female")
+      .sort();
+    if (maternalParentIds.length) {
+      const rootMother = maternalParentIds.find((id) => id === root);
+      return [rootMother || maternalParentIds[0]];
+    }
+    // If the parent group has no recorded mother, keep its descent attached
+    // to the selected lineage origin when present, rather than to a partner.
+    if (parentIds.includes(root)) return [root];
+    const lineageParentIds = parentIds.filter((id) => lineageIds.has(id)).sort();
+    const inheritedLineageParent = lineageParentIds.find((id) =>
+      branchAnchorPersonIds.has(id),
+    );
+    const inheritedBranchParent = lineageParentIds.find((id) =>
+      Number.isInteger(branchSlotByPerson.get(id)),
+    );
+    const anchorId =
+      inheritedLineageParent ||
+      inheritedBranchParent ||
+      lineageParentIds[0] ||
+      [...parentIds].sort()[0];
+    return anchorId ? [anchorId] : [];
+  };
+  const partnerRowPitch = (count) =>
+    Math.max(
+      TREE_ROW_PITCH,
+      TREE_CARD_HEIGHT + 80 + Math.max(0, count - 1) * 36,
+    );
+  const rootPartnerPitch = rootHasPartners
+    ? partnerRowPitch(rootComponent.people.length - 1)
+    : TREE_ROW_PITCH;
+  const branchSlotByPerson = new Map();
+  const rootUnions = rootHasPartners
+    ? orderedUnions.filter((union) => union.partnerIds.includes(root))
+    : [];
+  for (const union of rootUnions) {
+    const slot = unionVisuals.get(union.id)?.slot;
+    if (!Number.isInteger(slot)) continue;
+    for (const personId of union.partnerIds)
+      if (personId !== root) branchSlotByPerson.set(personId, slot);
+  }
+  // A child with no root-partner branch still starts a distinct visible
+  // lineage. Give each such child a stable color anchor so its descendants
+  // inherit that color instead of falling back to the generic parent color.
+  let nextBranchSlot = Math.max(-1, ...branchSlotByPerson.values()) + 1;
+  const directRootChildren = people
+    .filter((person) => {
+      if (person.id === root || !lineageIds.has(person.id)) return false;
+      return (parentIdsByChild.get(person.id) || new Set()).has(root);
+    })
+    .sort(comparePeople);
+  for (const person of directRootChildren) {
+    const inheritedSlot = [...(parentIdsByChild.get(person.id) || [])]
+      .map((parentId) => branchSlotByPerson.get(parentId))
+      .find((slot) => Number.isInteger(slot));
+    if (Number.isInteger(inheritedSlot)) {
+      branchSlotByPerson.set(person.id, inheritedSlot);
+      continue;
+    }
+    branchSlotByPerson.set(person.id, nextBranchSlot++);
+  }
+  for (const component of graph.ordered) {
+    for (const person of component.people) {
+      if (person.id === root || !lineageIds.has(person.id)) continue;
+      const parentIds = [...(parentIdsByChild.get(person.id) || [])].sort();
+      if (parentIds.length) branchAnchorPersonIds.add(person.id);
+      const slot = parentIds
+        .map((id) => branchSlotByPerson.get(id))
+        .find((value) => Number.isInteger(value));
+      if (Number.isInteger(slot)) branchSlotByPerson.set(person.id, slot);
+    }
+  }
+  const verticalUnionAnchorByComponent = new Map();
+  for (const component of graph.ordered) {
+    if (component.people.length < 2) continue;
+    const primary =
+      component.people.find((person) => person.id === root) ||
+      component.people.find(
+        (person) =>
+          branchAnchorPersonIds.has(person.id) &&
+          Number.isInteger(branchSlotByPerson.get(person.id)),
+      ) ||
+      component.people.find((person) => branchAnchorPersonIds.has(person.id));
+    if (primary) verticalUnionAnchorByComponent.set(component.id, primary.id);
+  }
+  // Keep each person's own unions visually distinct from the inherited color
+  // of their lineage branch. Root unions retain the slots that identify each
+  // founder-partner branch.
+  usedUnionSlots.clear();
+  const reserveUnionSlot = (personId, slot) => {
+    if (!usedUnionSlots.has(personId)) usedUnionSlots.set(personId, new Set());
+    usedUnionSlots.get(personId).add(slot);
+  };
+  for (const union of rootUnions) {
+    const slot = unionVisuals.get(union.id)?.slot ?? 0;
+    for (const personId of union.partnerIds) reserveUnionSlot(personId, slot);
+  }
+  const rootUnionIds = new Set(rootUnions.map((union) => union.id));
+  for (const union of orderedUnions) {
+    if (rootUnionIds.has(union.id)) continue;
+    let slot = 0;
+    const inheritedSlots = union.partnerIds
+      .map((personId) => branchSlotByPerson.get(personId))
+      .filter((value) => Number.isInteger(value));
+    while (
+      inheritedSlots.includes(slot) ||
+      union.partnerIds.some((personId) => usedUnionSlots.get(personId)?.has(slot))
+    ) slot++;
+    for (const personId of union.partnerIds) reserveUnionSlot(personId, slot);
+    unionVisuals.set(union.id, { ...unionVisuals.get(union.id), slot });
+  }
   const rows = new Map();
   for (const component of graph.ordered) {
     const preferredChild = preferredSiblingPersonId(component);
@@ -654,6 +831,9 @@ export function layoutTree(input = {}) {
       if (b.id === preferredChild) return 1;
       if (a.id === root) return -1;
       if (b.id === root) return 1;
+      const aPartner = partnerIds.has(a.id);
+      const bPartner = partnerIds.has(b.id);
+      if (aPartner !== bPartner) return aPartner ? 1 : -1;
       const aIsChild = component.childPersonIds.has(a.id);
       const bIsChild = component.childPersonIds.has(b.id);
       if (aIsChild !== bIsChild) return aIsChild ? -1 : 1;
@@ -664,6 +844,124 @@ export function layoutTree(input = {}) {
       (component.people.length - 1) * CARD_GAP;
     if (!rows.has(component.rank)) rows.set(component.rank, []);
     rows.get(component.rank).push(component);
+  }
+  const baseComponentWidths = new Map(
+    graph.ordered.map((component) => [component.id, component.width]),
+  );
+  const childGroupsByParentComponent = new Map();
+  for (const component of graph.ordered) {
+    const siblingKey = preferredSiblingEntry(component)?.[0];
+    if (!siblingKey) continue;
+    const anchorId = parentAnchorIds(siblingKey.split("|"))[0];
+    const parentComponent = componentByPerson.get(anchorId);
+    if (!parentComponent || parentComponent.id === component.id) continue;
+    if (!childGroupsByParentComponent.has(parentComponent.id))
+      childGroupsByParentComponent.set(parentComponent.id, new Map());
+    const groups = childGroupsByParentComponent.get(parentComponent.id);
+    if (!groups.has(siblingKey)) groups.set(siblingKey, []);
+    groups.get(siblingKey).push(component);
+  }
+  // Reserve horizontal room for the full descendant subtrees before placing
+  // any row. This prevents a wide cousin branch from spilling into its
+  // neighbour's family as later generations are added.
+  for (const component of [...graph.ordered].reverse()) {
+    const groups = [...(childGroupsByParentComponent.get(component.id)?.values() || [])];
+    const groupWidths = groups.map((children) =>
+      children.reduce((sum, child) => sum + child.width, 0) +
+      Math.max(0, children.length - 1) * GROUP_GAP,
+    );
+    const descendantWidth =
+      groupWidths.reduce((sum, width) => sum + width, 0) +
+      Math.max(0, groupWidths.length - 1) * GROUP_GAP;
+    component.width = Math.max(baseComponentWidths.get(component.id) || 0, descendantWidth);
+  }
+  const rootPartnerOffsets = new Map();
+  if (rootHasPartners) {
+    const rootPartners = rootComponent.people
+      .filter((person) => person.id !== root)
+      .map((person) => person.id);
+    const branchWidths = rootPartners.map((partnerId) => {
+      const branches = graph.ordered.filter((component) => {
+        const key = preferredSiblingEntry(component)?.[0];
+        return key?.split("|").includes(root) && key.split("|").includes(partnerId);
+      });
+      return Math.max(
+        TREE_CARD_WIDTH,
+        branches.reduce((sum, component) => sum + component.width, 0) +
+          Math.max(0, branches.length - 1) * GROUP_GAP,
+      );
+    });
+    const offsets = [];
+    const partnerCenters = [];
+    let partnerCursor = 0;
+    for (let index = 0; index < rootPartners.length; index++) {
+      const partnerOffset = partnerCursor + (branchWidths[index] - TREE_CARD_WIDTH) / 2;
+      offsets.push(partnerOffset);
+      rootPartnerOffsets.set(rootPartners[index], partnerOffset);
+      partnerCenters.push(partnerOffset + TREE_CARD_WIDTH / 2);
+      partnerCursor += branchWidths[index] + GROUP_GAP;
+    }
+    const rootOffset =
+      partnerCenters.reduce((sum, value) => sum + value, 0) / partnerCenters.length -
+      TREE_CARD_WIDTH / 2;
+    rootPartnerOffsets.set(root, rootOffset);
+    rootComponent.width = Math.max(
+      rootComponent.width,
+      partnerCursor - GROUP_GAP,
+      rootOffset + TREE_CARD_WIDTH,
+    );
+  }
+  const verticalPartnerOffsetsByComponent = new Map();
+  for (const [componentId, primaryId] of verticalUnionAnchorByComponent) {
+    if (rootHasPartners && componentId === rootComponent.id) continue;
+    const component = components.get(componentId);
+    const partnerPeople = component.people.filter(
+      (person) => person.id !== primaryId,
+    );
+    if (!partnerPeople.length) continue;
+    const partnerWidth =
+      partnerPeople.length * TREE_CARD_WIDTH +
+      Math.max(0, partnerPeople.length - 1) * CARD_GAP;
+    const partnerStart = (component.width - partnerWidth) / 2;
+    const offsets = new Map([
+      [primaryId, partnerStart + (partnerWidth - TREE_CARD_WIDTH) / 2],
+    ]);
+    for (const [index, person] of partnerPeople.entries())
+      offsets.set(person.id, partnerStart + index * (TREE_CARD_WIDTH + CARD_GAP));
+    verticalPartnerOffsetsByComponent.set(componentId, offsets);
+  }
+  const displayYByPerson = new Map();
+  for (const component of graph.ordered) {
+    if (rootIsTop && component.id === rootComponent.id) {
+      for (const person of component.people)
+        displayYByPerson.set(
+          person.id,
+          person.id === root ? PADDING : PADDING + rootPartnerPitch,
+        );
+      continue;
+    }
+    const siblingKey = preferredSiblingEntry(component)?.[0];
+    const parentIds = siblingKey ? siblingKey.split("|") : [];
+    const parentRows = parentIds
+      .map((id) => displayYByPerson.get(id))
+      .filter(Number.isFinite);
+    const fallbackRow = rootIsTop
+      ? Math.max(1, component.rank + (rootHasPartners ? 1 : 0))
+      : component.rank;
+    const baseY = parentRows.length
+      ? Math.max(...parentRows) + TREE_ROW_PITCH
+      : PADDING + fallbackRow * TREE_ROW_PITCH;
+    const primaryId = verticalUnionAnchorByComponent.get(component.id);
+    for (const person of component.people) {
+      displayYByPerson.set(
+        person.id,
+        primaryId
+          ? person.id === primaryId
+            ? baseY
+            : baseY + partnerRowPitch(component.people.length - 1)
+          : baseY + (partnerIds.has(person.id) ? TREE_PARTNER_OFFSET : 0),
+      );
+    }
   }
   const sortedRanks = [...rows.keys()].sort((a, b) => a - b);
   for (const row of rows.values())
@@ -689,7 +987,27 @@ export function layoutTree(input = {}) {
   };
   centerRows();
   const midpoint = (c) => c.x + c.width / 2;
+  const personLeft = (id) => {
+    const component = componentByPerson.get(id);
+    if (!component) return NaN;
+    if (rootHasPartners && component.id === rootComponent.id) {
+      const offset = rootPartnerOffsets.get(id);
+      return Number.isFinite(offset) ? component.x + offset : NaN;
+    }
+    const verticalOffset = verticalPartnerOffsetsByComponent
+      .get(component.id)
+      ?.get(id);
+    if (Number.isFinite(verticalOffset)) return component.x + verticalOffset;
+    const index = component.people.findIndex((person) => person.id === id);
+    return index < 0 ? NaN : component.x + index * (TREE_CARD_WIDTH + CARD_GAP);
+  };
+  const personMidpoint = (id) => personLeft(id) + TREE_CARD_WIDTH / 2;
   const average = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+  const parentGroupAnchor = (parentIds) => {
+    const anchorIds = parentAnchorIds(parentIds);
+    const centers = anchorIds.map(personMidpoint).filter(Number.isFinite);
+    return centers.length ? average(centers) : null;
+  };
   // Alternating barycentric sweeps reduce avoidable parent/child crossings.
   for (let pass = 0; pass < 4; pass++) {
     for (const [direction, ranks] of [
@@ -728,7 +1046,11 @@ export function layoutTree(input = {}) {
     // when the children of different parents have interleaved birth dates.
     const anchors = new Map(row.map(component => {
       const parents = [...component.parents].map(id => components.get(id));
-      return [component.id, parents.length ? average(parents.map(midpoint)) : midpoint(component)];
+      const siblingKey = preferredSiblingEntry(component)?.[0];
+      const parentAnchor = siblingKey
+        ? parentGroupAnchor(siblingKey.split("|"))
+        : null;
+      return [component.id, parentAnchor ?? (parents.length ? average(parents.map(midpoint)) : midpoint(component))];
     }));
     row.sort((a, b) => anchors.get(a.id) - anchors.get(b.id));
     sortSiblingComponents(row, byId);
@@ -752,7 +1074,11 @@ export function layoutTree(input = {}) {
         const centers = children.map(midpoint);
         desired = (Math.min(...centers) + Math.max(...centers) - c.width) / 2;
       } else if (rank === sortedRanks.at(-1) && parents.length) {
-        desired = average(parents.map(midpoint)) - c.width / 2;
+        const siblingKey = preferredSiblingEntry(c)?.[0];
+        const parentAnchor = siblingKey
+          ? parentGroupAnchor(siblingKey.split("|"))
+          : null;
+        desired = (parentAnchor ?? average(parents.map(midpoint))) - c.width / 2;
       }
       c.x = Math.min(cursor - c.width, desired);
       cursor = c.x - GROUP_GAP;
@@ -763,6 +1089,53 @@ export function layoutTree(input = {}) {
       cursor = c.x + c.width + GROUP_GAP;
     }
   }
+  // Arrange each child group beneath its actual recorded parent group.
+  // Union-connected people share a logical component, but only explicit
+  // parent links define which children belong beneath each partner.
+  if ((rootIsTop && rootHasPartners) || verticalUnionAnchorByComponent.size) {
+    for (const rank of sortedRanks.filter((value) => value > rootComponent.rank)) {
+      const row = rows.get(rank);
+      const groupsByParents = new Map();
+      for (const [index, component] of row.entries()) {
+        const siblingKey = preferredSiblingEntry(component)?.[0];
+        const parentIds = siblingKey ? siblingKey.split("|") : [];
+        const parents = [...component.parents]
+          .map((id) => components.get(id))
+          .filter(Boolean);
+        const anchor =
+          parentGroupAnchor(parentIds) ??
+          (parents.length ? average(parents.map(midpoint)) : midpoint(component));
+        const key = siblingKey || `component:${component.id}`;
+        if (!groupsByParents.has(key))
+          groupsByParents.set(key, { key, anchor, prior: index, components: [] });
+        groupsByParents.get(key).components.push(component);
+      }
+      const groups = [...groupsByParents.values()].sort(
+        (a, b) => a.anchor - b.anchor || a.prior - b.prior,
+      );
+      let cursor = Number.NEGATIVE_INFINITY;
+      for (const group of groups) {
+        const width =
+          group.components.reduce((sum, component) => sum + component.width, 0) +
+          Math.max(0, group.components.length - 1) * GROUP_GAP;
+        let x = Math.max(cursor, group.anchor - width / 2);
+        for (const [index, component] of group.components.entries()) {
+          component.x = x;
+          x += component.width +
+            (index < group.components.length - 1 ? GROUP_GAP : 0);
+        }
+        cursor = x + GROUP_GAP;
+      }
+    }
+  }
+  // A wide descendant group near the left edge must not be pushed away from
+  // its lineage parent just to stay inside the canvas. Shift the complete
+  // layout right instead so every parent-child group keeps its anchor.
+  const minimumX = Math.min(...[...components.values()].map((component) => component.x));
+  const layoutOffsetX = Math.max(0, PADDING - minimumX);
+  if (layoutOffsetX) {
+    for (const component of components.values()) component.x += layoutOffsetX;
+  }
   const nodes = [];
   for (const rank of sortedRanks) {
     for (const c of rows.get(rank)) {
@@ -770,22 +1143,76 @@ export function layoutTree(input = {}) {
         nodes.push({
           id: person.id,
           personId: person.id,
-          x: Math.round(c.x + i * (TREE_CARD_WIDTH + CARD_GAP)),
-          y: PADDING + rank * TREE_ROW_PITCH,
+          x: Math.round(personLeft(person.id)),
+          y: Math.round(
+            displayYByPerson.get(person.id) ??
+              PADDING + rank * TREE_ROW_PITCH,
+          ),
           generation: rank,
+          gender: person.gender || "unspecified",
+          isLineage: lineageIds.has(person.id),
+          isPartner: partnerIds.has(person.id),
+          unions: [],
         }),
       );
     }
   }
   const positions = new Map(nodes.map((n) => [n.personId, n]));
+  const rootPartnerNodes = rootHasPartners
+    ? rootComponent.people
+        .filter((person) => person.id !== root)
+        .map((person) => positions.get(person.id))
+        .filter(Boolean)
+    : [];
+  const rootX = rootIsTop ? positions.get(root).x + TREE_CARD_WIDTH / 2 : NaN;
+  const rootLeftRail = rootPartnerNodes.length
+    ? Math.min(...rootPartnerNodes.map((node) => node.x)) - 24
+    : NaN;
+  const rootRightRail = rootPartnerNodes.length
+    ? Math.max(...rootPartnerNodes.map((node) => node.x + TREE_CARD_WIDTH)) + 24
+    : NaN;
+  const rootRailX =
+    rootX - rootLeftRail <= rootRightRail - rootX ? rootLeftRail : rootRightRail;
+  const rootPartnersByX = [...rootPartnerNodes].sort((a, b) => a.x - b.x);
+  const displayOrderedUnions = [...unions].sort((a, b) => {
+    const aNodes = a.partnerIds.map(id => positions.get(id)).filter(Boolean);
+    const bNodes = b.partnerIds.map(id => positions.get(id)).filter(Boolean);
+    const aTop = Math.min(...aNodes.map(node => node.y));
+    const bTop = Math.min(...bNodes.map(node => node.y));
+    const aLeft = Math.min(...aNodes.map(node => node.x));
+    const bLeft = Math.min(...bNodes.map(node => node.x));
+    const aRight = Math.max(...aNodes.map(node => node.x));
+    const bRight = Math.max(...bNodes.map(node => node.x));
+    return aTop - bTop || aLeft - bLeft || aRight - bRight || a.id.localeCompare(b.id);
+  });
+  const unionBadges = new Map();
+  for (const [index, union] of displayOrderedUnions.entries()) {
+    const visual = { ...unionVisuals.get(union.id), number: index + 1 };
+    unionVisuals.set(union.id, visual);
+    for (const personId of union.partnerIds) {
+      if (!unionBadges.has(personId)) unionBadges.set(personId, []);
+      unionBadges.get(personId).push({
+        id: union.id,
+        number: visual.number,
+        slot: visual.slot,
+        status: union.status,
+        role: union.role || "primary",
+        introducedById: union.introducedById || "",
+      });
+    }
+  }
+  for (const node of nodes) node.unions = unionBadges.get(node.personId) || [];
   // A shared horizontal lane means a shared parent group. Unrelated groups
   // whose spans touch need separate lanes, otherwise two families can appear
   // joined even though the underlying parent records are independent.
   const parentsByChildKind = new Map();
+  const parentLinkIdsByChildKind = new Map();
   for (const link of links) {
     const key = `${link.childId}|${link.kind}`;
     if (!parentsByChildKind.has(key)) parentsByChildKind.set(key, []);
     parentsByChildKind.get(key).push(link.parentId);
+    if (!parentLinkIdsByChildKind.has(key)) parentLinkIdsByChildKind.set(key, []);
+    parentLinkIdsByChildKind.get(key).push(link.id);
   }
   const routeGroups = new Map();
   const groupForLink = new Map();
@@ -857,12 +1284,35 @@ export function layoutTree(input = {}) {
     const endX = b.x;
     const ay = a.y + TREE_CARD_HEIGHT / 2;
     const by = b.y + TREE_CARD_HEIGHT / 2;
-    const adjacent = a.y === b.y && endX - startX <= CARD_GAP + 1;
+    const aCenterX = a.x + TREE_CARD_WIDTH / 2;
+    const bCenterX = b.x + TREE_CARD_WIDTH / 2;
+    const verticallyAligned = Math.abs(aCenterX - bCenterX) <= 1;
+    const adjacent = Math.abs(a.y - b.y) <= 1 && endX - startX <= CARD_GAP + 1;
+    const routeTop = Math.min(a.y, b.y) - 16;
+    const rootPartnerId =
+      rootHasPartners && union.partnerIds.includes(root)
+        ? union.partnerIds.find((id) => id !== root)
+        : "";
     let path;
-    if (adjacent) path = `M ${startX} ${ay} L ${endX} ${by}`;
+    if (rootPartnerId) {
+      const partner = positions.get(rootPartnerId);
+      const partnerIndex = rootPartnersByX.findIndex((node) => node.personId === rootPartnerId);
+      const founderBottom = positions.get(root).y + TREE_CARD_HEIGHT;
+      const partnerTop = partner.y;
+      const routeY =
+        founderBottom +
+        ((partnerIndex + 1) / (rootPartnersByX.length + 1)) *
+          (partnerTop - founderBottom);
+      const founderCenter = positions.get(root).x + TREE_CARD_WIDTH / 2;
+      const partnerCenter = partner.x + TREE_CARD_WIDTH / 2;
+      path = `M ${founderCenter} ${founderBottom} L ${founderCenter} ${routeY} L ${partnerCenter} ${routeY} L ${partnerCenter} ${partnerTop}`;
+    } else if (verticallyAligned) {
+      const top = a.y <= b.y ? a : b;
+      const bottom = a.y <= b.y ? b : a;
+      path = `M ${aCenterX} ${top.y + TREE_CARD_HEIGHT} L ${aCenterX} ${bottom.y}`;
+    } else if (adjacent) path = `M ${startX} ${ay} L ${endX} ${by}`;
     else {
-      const top = Math.min(a.y, b.y) - 16;
-      path = `M ${startX} ${ay} C ${startX + 16} ${ay}, ${startX + 12} ${top}, ${startX + 20} ${top} L ${endX - 20} ${top} C ${endX - 12} ${top}, ${endX - 16} ${by}, ${endX} ${by}`;
+      path = `M ${startX} ${ay} C ${startX + 16} ${ay}, ${startX + 12} ${routeTop}, ${startX + 20} ${routeTop} L ${endX - 20} ${routeTop} C ${endX - 12} ${routeTop}, ${endX - 16} ${by}, ${endX} ${by}`;
     }
     edges.push({
       id: union.id,
@@ -870,6 +1320,15 @@ export function layoutTree(input = {}) {
       source: first.personId,
       target: second.personId,
       status: union.status,
+      role: union.role || "primary",
+      introducedById: union.introducedById || "",
+      ...unionVisuals.get(union.id),
+      labelX: Math.round(
+        rootPartnerId
+          ? (positions.get(root).x + positions.get(rootPartnerId).x + TREE_CARD_WIDTH) / 2
+          : (startX + endX) / 2,
+      ),
+      labelY: Math.round(adjacent ? (ay + by) / 2 - 13 : routeTop - 7),
       path,
     });
   }
@@ -882,18 +1341,88 @@ export function layoutTree(input = {}) {
     const y2 = child.y;
     const midY =
       groupForLink.get(link.id)?.junctionY ?? y1 + Math.max(24, (y2 - y1) / 2);
-    // Shared intermediate level produces a recognisable sibling branch.
-    const radius = Math.min(10, Math.abs(x2 - x1) / 2);
-    const direction = x2 >= x1 ? 1 : -1;
-    const path =
-      x1 === x2
-        ? `M ${x1} ${y1} L ${x2} ${y2}`
-        : `M ${x1} ${y1} L ${x1} ${midY - radius} Q ${x1} ${midY} ${x1 + direction * radius} ${midY} L ${x2 - direction * radius} ${midY} Q ${x2} ${midY} ${x2} ${midY + radius} L ${x2} ${y2}`;
+    const groupKey = `${link.childId}|${link.kind}`;
+    const parentIds = [...new Set(parentsByChildKind.get(groupKey) || [])].sort();
+    const parentLinkIds = [...(parentLinkIdsByChildKind.get(groupKey) || [])].sort();
+    const anchorIds = parentAnchorIds(parentIds);
+    const anchorParentId = anchorIds[0] || link.parentId;
+    const representativeParentId = anchorParentId;
+    const hasParentUnion =
+      parentIds.length === 2 &&
+      unions.some(
+        (union) =>
+          union.partnerIds.length === 2 &&
+          parentIds.every((id) => union.partnerIds.includes(id)),
+      );
+    let path = "";
+    if (parentIds.length === 1) {
+      // A single recorded parent keeps its direct connector.
+      const radius = Math.min(10, Math.abs(x2 - x1) / 2);
+      const direction = x2 >= x1 ? 1 : -1;
+      path =
+        rootHasPartners && link.parentId === root
+          ? `M ${x1} ${y1} L ${rootRailX} ${y1} L ${rootRailX} ${midY} L ${x2} ${midY} L ${x2} ${y2}`
+          : x1 === x2
+            ? `M ${x1} ${y1} L ${x2} ${y2}`
+            : `M ${x1} ${y1} L ${x1} ${midY - radius} Q ${x1} ${midY} ${x1 + direction * radius} ${midY} L ${x2 - direction * radius} ${midY} Q ${x2} ${midY} ${x2} ${midY + radius} L ${x2} ${y2}`;
+    } else if (link.parentId === representativeParentId && hasParentUnion) {
+      // The recorded union already connects the two parents. Draw one child
+      // descent from this branch's lineage parent instead of two parallel
+      // parent-to-child paths.
+      path =
+        rootHasPartners && link.parentId === root
+          ? `M ${x1} ${y1} L ${rootRailX} ${y1} L ${rootRailX} ${midY} L ${x2} ${midY} L ${x2} ${y2}`
+          : x1 === x2
+            ? `M ${x1} ${y1} L ${x2} ${y2}`
+            : `M ${x1} ${y1} L ${x1} ${midY - Math.min(10, Math.abs(x2 - x1) / 2)} Q ${x1} ${midY} ${x1 + (x2 >= x1 ? 10 : -10)} ${midY} L ${x2 - (x2 >= x1 ? 10 : -10)} ${midY} Q ${x2} ${midY} ${x2} ${midY + Math.min(10, Math.abs(x2 - x1) / 2)} L ${x2} ${y2}`;
+    } else if (link.parentId === representativeParentId) {
+      // Without a recorded union, connect both explicit parent records to a
+      // shared filiation rail and let only one stem continue to the child.
+      const parentNodes = parentIds.map((id) => positions.get(id));
+      const parentCenters = parentNodes.map((node) => node.x + TREE_CARD_WIDTH / 2);
+      const branchX = average(
+        anchorIds.map(personMidpoint).filter(Number.isFinite),
+      );
+      const pairSegments = parentIds.map((parentId) => {
+        const parentNode = positions.get(parentId);
+        const centerX = parentNode.x + TREE_CARD_WIDTH / 2;
+        const bottomY = parentNode.y + TREE_CARD_HEIGHT;
+        if (rootHasPartners && parentId === root)
+          return `M ${centerX} ${bottomY} L ${rootRailX} ${bottomY} L ${rootRailX} ${midY} L ${centerX} ${midY}`;
+        const blocked = [...positions.values()].some(
+          (node) =>
+            node.personId !== parentId &&
+            centerX > node.x &&
+            centerX < node.x + TREE_CARD_WIDTH &&
+            node.y >= bottomY &&
+            node.y < midY,
+        );
+        if (blocked) {
+          const sideX =
+            centerX <= branchX
+              ? parentNode.x - 16
+              : parentNode.x + TREE_CARD_WIDTH + 16;
+          return `M ${centerX} ${bottomY} L ${sideX} ${bottomY} L ${sideX} ${midY} L ${centerX} ${midY}`;
+        }
+        return `M ${centerX} ${bottomY} L ${centerX} ${midY}`;
+      });
+      pairSegments.push(
+        parentCenters.length > 1
+          ? `M ${Math.min(...parentCenters)} ${midY} L ${Math.max(...parentCenters)} ${midY}`
+          : `M ${parentCenters[0]} ${midY}`,
+      );
+      pairSegments.push(`M ${branchX} ${midY} L ${x2} ${midY} L ${x2} ${y2}`);
+      path = pairSegments.join(" ");
+    }
     edges.push({
       id: link.id,
       type: "parent",
       kind: link.kind,
       branch: groupForLink.get(link.id)?.branch,
+      branchSlot: branchSlotByPerson.get(link.childId),
+      parentIds,
+      parentLinkIds,
+      junctionY: groupForLink.get(link.id)?.junctionY,
       source: parent.personId,
       target: child.personId,
       path,

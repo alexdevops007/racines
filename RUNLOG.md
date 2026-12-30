@@ -86,3 +86,94 @@ Le démarrage Docker complet, les tests avec persistance MongoDB réelle, la con
 Les tests de l’API n’emploient jamais silencieusement le double de base en mémoire : ce mode est choisi explicitement par `RACINES_TEST_DB=memory`. Il permet de contrôler le comportement HTTP et les règles applicatives sans présenter la persistance MongoDB comme validée.
 
 Les limites d’exploitation — écritures multiples non transactionnelles, verrou temporaire des mutations, limitation de débit par processus, très grands arbres, absence d’e-mails automatiques et de récupération autonome du mot de passe — figurent dans [STATE.md](STATE.md) et [docs/VALIDATION.md](docs/VALIDATION.md).
+
+## Repères de l’arbre et unions explicites — 30 décembre 2026
+
+Les fiches utilisent des couleurs distinctes pour homme, femme, autre et genre non précisé, avec l’étiquette de genre affichée dans chaque carte et reprise dans la légende. La lignée directe est distinguée des partenaires par le texte, une bordure continue ou discontinue et une teinte séparée. Les partenaires gardent leur génération logique pour le placement des descendants et les filtres, mais leurs cartes sont décalées de 48 px vers le bas à côté du membre de lignée et n’affichent pas de numéro G. L’union elle-même reçoit un numéro et une couleur/motif stable dans le dessin ; la légende associe numéro, personnes, type et statut.
+
+Le modèle accepte une union suppléante avec une personne présentatrice déjà liée à l’un des deux partenaires par une autre union de la même famille. Cette relation est étiquetée dans l’arbre et le profil ; elle ne crée pas de parenté. La validation rejette une personne présentatrice absente, étrangère à la famille ou participant directement à la nouvelle union. L’affichage public masque le rôle et l’identité de présentation quand la personne n’est pas publiée. Le formulaire n’infère aucun parent à partir de l’union.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **25/25**. Génération logique conservée, carte partenaire décalée de 48 px, filiation explicite uniquement, unions colorées ; U en détails. |
+| API | `npm run test:api:memory` : **30/30** réussis, incluant création/modification d’une union suppléante et rejet de la personne présentatrice invalide. Test HTTP en mémoire ; MongoDB persistant non exercé. |
+| Frontend | Démo statique générée après le décalage ; `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run typecheck` Nuxt bloqué par `ENOSPC` dans `.nuxt` ; `build:live` non relancé. |
+| Clavier, mobile et PDF | Chromium avait vérifié avant le décalage la légende clavier, les partenaires, le mobile 390 × 844 px sans débordement et le PDF paysage. Le décalage final est couvert par test domaine ; Chromium n’a pas été relancé, faute d’espace disque Nuxt. |
+| Modifications externes | Aucun déploiement et aucune connexion à Atlas ou R2. |
+
+Les documents `STATE.md` et `BACKLOG.md` reflètent désormais ces capacités et ces résultats. Le détail des validations historiques reste ci-dessus ; le rapport le plus récent remplace les anciennes références 24 tests de domaine et 29 tests API.
+
+## Hiérarchie de l’organigramme familial — 30 décembre 2026
+
+La personne d’origine sans parents connus occupe seule la première rangée. Les partenaires du groupe d’origine sont rangés juste en dessous et chacun ancre visuellement sa branche d’enfants : un enfant n’est plus placé à mi-chemin entre une mère et un père éloignés. Les filiations exactes par identifiant restent tracées jusqu’à chaque enfant, y compris le lien vers l’autre parent. Les branches et générations suivantes sont placées sous ces groupes, avec l’ordre de naissance des fratries conservé. Les liens d’union ne créent toujours aucun lien de parenté.
+
+Le test domaine vérifie un fondateur avec deux partenaires, deux groupes d’enfants, une union chez l’un des enfants et une génération suivante. Il vérifie que le fondateur est seul en haut, que les partenaires puis les enfants et petits-enfants occupent les rangées prévues, que chaque groupe reste près de sa mère/partenaire d’ancrage, que les arêtes de l’autre parent gardent leur source déclarée et qu’aucune carte ne se chevauche. Un second cas vérifie qu’avec une seule partenaire alignée sous le fondateur, son trait parental contourne sa fiche au lieu de la traverser.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine, configuration, URLs et compilation de configuration | `npm test` : **27/27 réussis**. |
+| API et MongoDB | Aucun changement API ; test API non relancé. Docker a refusé l’accès à son socket et aucun serveur local ne répondait ; les données de famille réelles n’ont pas été consultées ni modifiées. |
+| Frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. |
+| Interface, PDF et appareils | Le moteur commun écran/PDF est couvert par le test domaine ; aperçu navigateur, impression et appareils physiques non relancés pendant cette modification. |
+| Déploiement | Aucun déploiement effectué. |
+
+## Couleurs et épaisseur des liens à toutes les générations — 30 décembre 2026
+
+Les enfants et générations suivantes sont désormais positionnés sous le parent de lignée de leur groupe, même lorsqu’un autre parent est plus éloigné sur le plan. Les deux filiations enregistrées restent visibles jusqu’à l’enfant. La couleur de l’union du fondateur suit sa branche de filiation jusqu’aux descendants ; une union propre à un descendant reçoit une couleur distincte de sa branche héritée. La légende à l’écran et dans le PDF explique cette continuité. Les traits sont plus épais et leur épaisseur ne diminue pas avec le zoom.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **27/27 réussis**, y compris l’alignement des enfants, petits-enfants et arrière-petits-enfants, la couleur commune aux deux filiations de chaque génération et la distinction des unions propres aux descendants. |
+| TypeScript frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi après les changements du composant, des types et de l’impression. |
+| Compilation frontend | `npm run build:live` réussi ; Nuxt a émis un avertissement non bloquant `NUXT_B2010` sur les métadonnées statiques du plugin composants. |
+| Affichage et impression | Les deux rendus consomment les mêmes arêtes colorées ; l’aperçu navigateur et l’impression matérielle n’ont pas été relancés. Le serveur local refusait la connexion lors du dernier contrôle. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle modifiée ; aucun déploiement effectué. |
+
+## Un connecteur de filiation pour les deux parents — 30 décembre 2026
+
+Chaque membre de lignée qui a des enfants sert d’ancre à sa propre branche, sans couper cette branche du reste de l’arbre. Lorsqu’un enfant a plusieurs parents enregistrés du même type de filiation, les deux IDs parentaux restent présents dans le modèle, mais le dessin utilise un seul connecteur partagé vers l’enfant. Si les parents ont une union enregistrée, le trait descend de l’ancre de lignée et l’union visible relie les deux parents ; sans union, un embranchement commun les relie au même trait descendant. Aucune union ni filiation n’est ajoutée aux données.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **28/28 réussis**, dont deux parents sans union rendus par un connecteur commun, le maintien des deux relations explicites, une seule descente par enfant et les branches jusqu’aux arrière-petits-enfants. |
+| Frontend/PDF | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run build:live` réussi ; les feuilles PDF gardent des renvois individuels quand les parents ne tiennent pas sur la même page. Nuxt affiche un avertissement non bloquant `NUXT_B2010` sur les métadonnées du plugin composants. |
+| Famille réelle et déploiement | Aucun enregistrement réel modifié ; aucun déploiement effectué. |
+
+## Descente unique depuis la mère et ordre de naissance — 30 décembre 2026
+
+Pour un enfant dont les deux parents sont déclarés, une seule arête porte maintenant la descente visuelle. Elle part de la mère quand une personne de genre féminin est identifiée parmi les parents ; en son absence, elle part du parent de lignée et préserve la couleur de branche héritée. Les deux liens parent-enfant d’origine restent dans le modèle et l’union conserve son trait distinct. L’ordre des fratries demeure du plus âgé au plus jeune selon la date de naissance de chaque enfant ; les dates absentes restent après les dates connues.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **29/29 réussis**, dont les cas mère présente, mère absente, un connecteur unique, la couleur de branche et le tri par date de naissance. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |
+
+## Une rangée de partenaires pour chaque membre de lignée — 30 décembre 2026
+
+Le placement en deux rangées du patriarche et de ses partenaires s’applique maintenant aux membres de lignée des générations suivantes. Le membre de lignée reste au-dessus de son ou ses partenaires ; les enfants sont placés sous le parent d’ancrage du groupe enregistré. Plusieurs partenaires conservent des branches d’enfants séparées, et les traits d’union relient les fiches placées sur des rangées différentes. Les filiations restent les relations explicites fournies par la famille.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **30/30 réussis**, avec l’origine, les partenaires de descendants, plusieurs partenaires, les enfants associés à la bonne branche, le connecteur unique et l’absence de chevauchement. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle modifiée ; aucun déploiement effectué. |
+
+## Espacement adaptatif des branches — 30 décembre 2026
+
+Le canevas réserve maintenant la largeur des sous-arbres avant le placement : 48 px au minimum entre fiches et 112 px entre groupes de frères et sœurs. Les rangées de partenaires gagnent de la hauteur quand il faut router plus d’unions, et les zones disjointes issues du patriarche reçoivent un fond teinté discret. Le canevas s’étend au lieu de réduire les cartes pour faire tenir tout l’arbre dans la fenêtre ; le zoom de synthèse reste une vue d’ensemble.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **31/31 réussis**, y compris un arbre synthétique de 76 personnes, six branches d’origine, 23 couples descendants et aucun chevauchement de fiches ; l’espace d’une branche à l’autre est aussi vérifié. |
+| Frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run build:live` réussi en 4,6 s ; l’avertissement Nuxt `NUXT_B2010` sur les métadonnées statiques demeure non bloquant. `git diff --check` réussi. |
+| Limite de volume | Le rendu simultané d’un million de fiches n’est pas garanti ni testé. Une telle échelle demande un rendu virtualisé ou le chargement des sous-arbres à la demande. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle modifiée ; aucun déploiement effectué. |
+
+## Épaisseur et couleur des liens de lignée — 30 décembre 2026
+
+Les filiations utilisent un trait de 4 px et les unions un trait de 3,5 px à l’écran comme dans le PDF. Chaque branche issue de l’origine garde une couleur stable sur ses descendants. Les enfants qui n’ont pas d’union enregistrée reçoivent aussi une couleur dédiée, propagée à leur descendance. La légende de l’arbre et celle du PDF relient les couleurs aux partenaires ou aux premiers descendants concernés. Un test couvre deux lignées sans union et vérifie que les couleurs restent distinctes jusqu’aux petits-enfants.
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Domaine | `npm test` : **32/32 réussis**, dont le test de couleurs distinctes transmises dans les lignées sans union. |
+| Frontend | `vue-tsc --noEmit -p apps/web/tsconfig.json` réussi. `npm run build:live` réussi en **5,69 s** ; avertissement Nuxt non bloquant `NUXT_B2010` sur les métadonnées statiques. `git diff --check` réussi. |
+| Famille réelle et déploiement | Aucune donnée familiale réelle consultée ou modifiée ; aucun déploiement effectué. |

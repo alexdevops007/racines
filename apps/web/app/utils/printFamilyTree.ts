@@ -7,6 +7,18 @@ import {
 import type { Person, TreeEdge, TreeNode } from "@racines/domain";
 import { planPrintTree, PRINT_HEIGHT, PRINT_WIDTH } from "./printTreeLayout";
 import type { PrintReference, PrintSheet } from "./printTreeLayout";
+import {
+  genderClass,
+  genderLabelKey,
+  lineageColor,
+  parentColor,
+  parentDash,
+  parentKindKey,
+  partnerLabelKey,
+  unionColor,
+  unionDash,
+  unionStatusKey,
+} from "./treeVisuals";
 
 type Translator = (
   key: string,
@@ -78,22 +90,34 @@ function printStyles() {
     a:hover, a:focus-visible { text-decoration: underline; }
     .tree-area { position: relative; width: ${PRINT_WIDTH}px; height: ${PRINT_HEIGHT}px; justify-self: center; background-color: #fcfbfe; border-radius: 10px; outline: 1px solid #e4ddee; }
     .tree-lines { position: absolute; inset: 0; pointer-events: none; }
-    .tree-edge { fill: none; stroke: #805aa5; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .tree-edge { fill: none; stroke: #805aa5; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
     .tree-branch-1 { stroke: #347981; }
     .tree-branch-2 { stroke: #946223; }
     .tree-branch-3 { stroke: #506aa1; }
-    .tree-edge-union { stroke: #b56569; stroke-width: 2.2; }
+    .tree-edge-union { stroke: #b56569; stroke-width: 3.5; }
     .tree-edge-adoptive { stroke: #40866f; stroke-dasharray: 6 4; }
     .tree-edge-guardian { stroke: #916323; stroke-dasharray: 2 4; }
-    .person-node { position: absolute; transform: translate(-50%, -50%); width: ${TREE_CARD_WIDTH}px; min-height: ${TREE_CARD_HEIGHT}px; padding: 7px 9px; border: 1.25px solid #b6a8c8; border-radius: 10px; background: #fff; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
-    .person-node.female { background: #fffcfc; border-color: #c69ca5; }
-    .person-node.root { border: 2px solid #77539d; background: #f8f4ff; }
+    .person-node { position: absolute; transform: translate(-50%, -50%); width: ${TREE_CARD_WIDTH}px; min-height: ${TREE_CARD_HEIGHT}px; padding: 7px 9px; border: 1.25px solid #a99eb2; border-radius: 10px; background: #f8f6fa; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+    .person-node.gender-male { background: #f1f7fd; border-color: #6d91b4; }
+    .person-node.gender-female { background: #fff3f6; border-color: #b56d83; }
+    .person-node.gender-other { background: #fff8e7; border-color: #a98430; }
+    .person-node.gender-unspecified { background: #f8f6fa; border-color: #a99eb2; }
+    .person-node.partner { border: 2px dashed #08776d; box-shadow: inset 5px 0 0 #08776d; }
+    .person-node.root { outline: 2px solid #77539d; outline-offset: 1px; }
+    .person-node.root.partner { border-style: dashed; }
     .root-tag { position: absolute; top: -12px; left: 8px; border: 1px solid #d4c7e7; border-radius: 4px; padding: 2px 5px; background: #efe8f8; color: #5e3c81; font-size: 10px; font-weight: 700; line-height: 1.15; }
     .person-name { font-size: 15px; line-height: 1.18; color: #302339; overflow-wrap: anywhere; text-wrap: balance; }
     .person-name strong { display: block; font-weight: 700; }
     .person-name span { display: block; font-size: .94em; color: #49385a; }
     .person-name.long { font-size: 13px; }
     .person-name.extended { font-size: 12px; }
+    .identity-row, .union-tags { display: flex; align-items: center; gap: 3px; min-height: 15px; white-space: nowrap; overflow: hidden; }
+    .identity-tag, .union-tag { display: inline-flex; align-items: center; min-height: 15px; padding: 1px 4px; border: 1px solid #cfc6d8; border-radius: 4px; background: #fff; color: #41364b; font-size: 9px; font-weight: 700; line-height: 1.1; }
+    .identity-tag.partner { border: 1px dashed #08776d; background: #eaf6f4; color: #075f58; }
+    .identity-tag.lineage { border-color: #b7a3cb; background: #f4eff8; color: #5e4775; }
+    .union-tag { display:none; }/* hidden on chart; shown in detail only */
+    .union-edge-label rect { fill: none; stroke-width: 0.0; }
+    .union-edge-label text { font: 700 00px Inter, sans-serif; }
     .node-meta, .continuations { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }
     .node-meta { padding-top: 4px; border-top: 1px solid #e6deee; color: #594b67; }
     .generation { padding: 2px 4px; border-radius: 3px; background: #eee7f7; color: #5c4576; font-weight: 700; }
@@ -106,6 +130,25 @@ function printStyles() {
     .legend .union { background: #b56569; }
     .legend .adoptive { border-top: 2px dashed #40866f; background: transparent; }
     .legend .guardian { border-top: 2px dotted #916323; background: transparent; }
+    .legend .partner { height: 10px; width: 10px; border: 2px dashed #08776d; border-radius: 3px; background: #eaf6f4; }
+    .legend .male { height: 10px; width: 10px; border: 2px solid #6d91b4; border-radius: 3px; background: #f1f7fd; }
+    .legend .female { height: 10px; width: 10px; border: 2px solid #b56d83; border-radius: 3px; background: #fff3f6; }
+    .legend .other { height: 10px; width: 10px; border: 2px solid #a98430; border-radius: 3px; background: #fff8e7; }
+    .legend-page-content { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 18px 28px; padding: 12px 20px; color: #41364b; }
+    .legend-group h2 { margin: 0 0 10px; color: #493761; font-size: 16px; }
+    .legend-group p { margin: -2px 0 8px; color: #5d5268; font-size: 11px; line-height: 1.4; }
+    .legend-group ul { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; padding: 0; }
+    .legend-group li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+    .legend-symbol { width: 22px; height: 12px; flex: 0 0 auto; display: inline-block; border-top: 3px solid #72558e; }
+    .legend-line { width: 26px; height: 8px; flex: 0 0 auto; }
+    .legend-symbol.union { border-color: var(--union-ink); }
+    .legend-symbol.person { width: 14px; height: 14px; border: 2px solid #6d91b4; border-radius: 4px; background: #f1f7fd; }
+    .legend-symbol.person.female { border-color: #b56d83; background: #fff3f6; }
+    .legend-symbol.person.other { border-color: #a98430; background: #fff8e7; }
+    .legend-symbol.person.unspecified { border-color: #a99eb2; background: #f8f6fa; }
+    .legend-symbol.person.partner { border: 2px dashed #08776d; background: #eaf6f4; }
+    .legend-symbol.dash { border-top-style: dashed; }
+    .legend-symbol.dot { border-top-style: dotted; }
     .navigation a { font-weight: 700; }
     .plan { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 94px; gap: 10px 18px; }
     .plan a { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 9px; border: 1px solid #ded3ed; background: #faf8fd; font-size: 14px; }
@@ -144,7 +187,31 @@ export function buildPrintDocument(options: PrintTreeOptions) {
   const longNames = nodes.some(node => names.get(node.personId)!.length > 54);
   const { sheets, references, sheetByPerson } = planPrintTree(nodes, edges, longNames ? 148 : TREE_CARD_HEIGHT);
   const planPages = sheets.length > 2 ? Math.ceil(sheets.length / PLAN_SIZE) : 0;
-  const pageOf = (id: string) => sheetByPerson.get(id)! + planPages + 1;
+  const unionEdges = edges.filter(edge => edge.type === "union");
+  const lineageEntries = new Map<number, string>();
+  for (const edge of unionEdges) {
+    if (edge.source !== options.rootPersonId && edge.target !== options.rootPersonId) continue;
+    if (!Number.isInteger(edge.slot)) continue;
+    const partnerId = edge.source === options.rootPersonId ? edge.target : edge.source;
+    lineageEntries.set(edge.slot as number, names.get(partnerId) || "");
+  }
+  for (const edge of edges) {
+    if (
+      edge.type !== "parent" ||
+      !options.rootPersonId ||
+      !edge.parentIds?.includes(options.rootPersonId) ||
+      !Number.isInteger(edge.branchSlot) ||
+      lineageEntries.has(edge.branchSlot!)
+    ) continue;
+    lineageEntries.set(edge.branchSlot!, names.get(edge.target) || "");
+  }
+  const sortedLineageEntries = [...lineageEntries.entries()].sort(([a], [b]) => a - b);
+  const keyPages = Math.max(
+    1,
+    Math.ceil(unionEdges.length / 18),
+    Math.ceil(sortedLineageEntries.length / 18),
+  );
+  const pageOf = (id: string) => sheetByPerson.get(id)! + planPages + keyPages + 1;
   const planPage = (index: number) => Math.floor(index / PLAN_SIZE) + 1;
   const pageLabel = (page: number) => escapeHtml(t("p. {page}", { page }));
   const generationRange = (sheet: PrintSheet) => sheet.firstGeneration === sheet.lastGeneration
@@ -169,7 +236,7 @@ export function buildPrintDocument(options: PrintTreeOptions) {
     detailStart.set(id, details.length);
     for (const link of links) details.push({ id, link });
   }
-  const total = planPages + sheets.length + Math.ceil(details.length / DETAILS_SIZE);
+  const total = planPages + keyPages + sheets.length + Math.ceil(details.length / DETAILS_SIZE);
   const date = new Intl.DateTimeFormat(options.intlLocale, { dateStyle: "medium" }).format(new Date());
   const legend = [
     ["", "Filiation"],
@@ -211,7 +278,7 @@ export function buildPrintDocument(options: PrintTreeOptions) {
 
   for (let start = 0; start < sheets.length && planPages; start += PLAN_SIZE) {
     const entries = sheets.slice(start, start + PLAN_SIZE).map((sheet, offset) => {
-      const page = planPages + start + offset + 1;
+      const page = planPages + keyPages + start + offset + 1;
       const firstRow = sheet.nodes.filter(node => node.generation === sheet.firstGeneration);
       const heading = firstRow.find(node => node.personId === options.rootPersonId) || firstRow[0]!;
       return `<a href="#page-${page}"><b>${pageLabel(page)}</b>
@@ -222,10 +289,43 @@ export function buildPrintDocument(options: PrintTreeOptions) {
     addSheet(t("Plan de l’arbre"), options.treeTitle, `<div class="plan">${entries}</div>`);
   }
 
+  for (let keyPage = 0; keyPage < keyPages; keyPage++) {
+    const lineageRows = sortedLineageEntries
+      .slice(keyPage * 18, (keyPage + 1) * 18)
+      .map(([slot, label]) => `<li><svg class="legend-line" width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${lineageColor(slot)}" stroke-width="4"/></svg>${escapeHtml(label)}</li>`)
+      .join("");
+    const unionRows = unionEdges.slice(keyPage * 18, (keyPage + 1) * 18).map(edge => {
+      const introducer = edge.introducedById ? names.get(edge.introducedById) : "";
+      const role = edge.role === "supplementary"
+        ? ` · ${escapeHtml(t("Suppléance présentée par {name}", { name: introducer || t("personne non publiée") }))}`
+        : "";
+      return `<li><i class="legend-symbol union" style="--union-ink:${unionColor(edge.slot)}"></i><strong style="color:${unionColor(edge.slot)}">U${edge.number}</strong> ${name(edge.source)} + ${name(edge.target)} · ${escapeHtml(t(unionStatusKey(edge.status)))}${role}</li>`;
+    }).join("");
+    const groups = keyPage === 0 ? `
+      <section class="legend-group"><h2>${escapeHtml(t("Personnes"))}</h2><ul>
+        <li><i class="legend-symbol person"></i>${escapeHtml(t("Homme"))}</li>
+        <li><i class="legend-symbol person female"></i>${escapeHtml(t("Femme"))}</li>
+        <li><i class="legend-symbol person other"></i>${escapeHtml(t("Autre"))}</li>
+        <li><i class="legend-symbol person unspecified"></i>${escapeHtml(t("Non précisé"))}</li>
+        <li><i class="legend-symbol person partner"></i>${escapeHtml(t("Compagne ou compagnon · hors lignée directe"))}</li>
+        <li><i class="legend-symbol person"></i>${escapeHtml(t("Membre de la lignée"))}</li>
+      </ul></section>
+      <section class="legend-group"><h2>${escapeHtml(t("Filiations"))}</h2><ul>${[...new Set(edges.filter(edge => edge.type === "parent").map(edge => edge.kind || "biological"))].map(kind => `<li><i class="legend-symbol ${kind === "adoptive" ? "dash" : kind === "guardian" ? "dot" : ""}" style="border-color:${parentColor(kind)}"></i>${escapeHtml(t(parentKindKey(kind)))}</li>`).join("")}</ul><p>${escapeHtml(t("Deux parents déclarés partagent un connecteur unique vers l’enfant."))}</p></section>
+      <section class="legend-group"><h2>${escapeHtml(t("Types d’union"))}</h2><ul>${[...new Set(unionEdges.map(edge => edge.status || "partnered"))].map(status => `<li><svg class="legend-line" width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${unionColor(0)}" stroke-width="3.5"${unionDash(status) ? ` stroke-dasharray="${unionDash(status)}"` : ""}/></svg>${escapeHtml(t(unionStatusKey(status)))}</li>`).join("")}</ul></section>
+      <section class="legend-group"><h2>${escapeHtml(t("Couleurs des lignées"))}</h2><p>${escapeHtml(t("La couleur de chaque lignée suit ses descendants."))}</p><ul>${lineageRows}</ul></section>
+      <section class="legend-group"><h2>${escapeHtml(t("Code des unions"))}</h2><ul>${unionRows}</ul></section>
+    ` : `<section class="legend-group"><h2>${escapeHtml(t("Couleurs des lignées"))}</h2><ul>${lineageRows}</ul></section><section class="legend-group"><h2>${escapeHtml(t("Code des unions"))}</h2><ul>${unionRows}</ul></section>`;
+    addSheet(
+      t(keyPages > 1 ? "Légende · partie {page}" : "Légende des couleurs et des liens", { page: keyPage + 1 }),
+      options.treeTitle,
+      `<div class="legend-page-content">${groups}</div>`,
+    );
+  }
+
   function renderReferences(id: string) {
     const start = detailStart.get(id);
     if (start !== undefined) {
-      const page = planPages + sheets.length + Math.floor(start / DETAILS_SIZE) + 1;
+      const page = planPages + keyPages + sheets.length + Math.floor(start / DETAILS_SIZE) + 1;
       return `<div class="continuations"><a href="#detail-${start}">${escapeHtml(t("Liens"))} · ${pageLabel(page)}</a></div>`;
     }
     const destinations = groups.get(id);
@@ -247,24 +347,40 @@ export function buildPrintDocument(options: PrintTreeOptions) {
       const id = node.personId;
       const person = people.get(id);
       const isRoot = id === options.rootPersonId;
-      const classes = ["person-node", person?.gender === "female" ? "female" : "", isRoot ? "root" : ""];
+      const classes = ["person-node", genderClass(person?.gender), node.isPartner ? "partner" : "", isRoot ? "root" : ""];
       const length = names.get(id)!.length;
       const size = length > 54 ? "extended" : length > 30 ? "long" : "";
       const x = offsetX + (node.x + TREE_CARD_WIDTH / 2) * scaleX;
       const y = offsetY + (node.y + TREE_CARD_HEIGHT / 2) * scaleY;
+      const supplementary = node.unions?.some(union => union.role === "supplementary") || false;
       return `<article class="${classes.join(" ")}" id="${anchors.get(id)}" style="left:${x}px;top:${y}px">
         ${isRoot ? `<span class="root-tag">${escapeHtml(t("À l’origine de l’arbre"))}</span>` : ""}
         <div class="person-name ${size}">
           <strong>${escapeHtml(person?.firstName || names.get(id))}</strong>
           ${person?.lastName ? `<span>${escapeHtml(person.lastName)}</span>` : ""}
         </div>
-        <div class="node-meta"><span>${escapeHtml(lifeDates(person, locale))}</span><span class="generation">G${node.generation + 1}</span></div>
+        <div class="identity-row">
+          <span class="identity-tag">${escapeHtml(t(genderLabelKey(person?.gender)))}</span>
+          ${node.isPartner ? `<span class="identity-tag partner">${escapeHtml(t(partnerLabelKey(person?.gender, supplementary)))}</span>` : node.isLineage ? `<span class="identity-tag lineage">${escapeHtml(t("Membre de la lignée"))}</span>` : ""}
+        </div>
+        ${node.unions?.length ? `<div class="union-tags">${node.unions.map(union => `<span class="union-tag" style="--union-ink:${unionColor(union.slot)}" title="${escapeHtml(t(unionStatusKey(union.status)))}">U${union.number}</span>`).join("")}</div>` : ""}
+        <div class="node-meta"><span>${escapeHtml(lifeDates(person, locale))}</span>${!node.isPartner ? `<span class="generation">G${node.generation + 1}</span>` : ""}</div>
         ${renderReferences(id)}
       </article>`;
     }).join("");
-    const paths = sheet.edges.map(edge =>
-      `<path class="${edgeClass(edge)}" d="${escapeHtml(edge.path)}" />`,
-    ).join("");
+    const paths = sheet.edges.map(edge => {
+      const stroke = edge.type === "union"
+        ? unionColor(edge.slot)
+        : edge.branchSlot !== undefined
+          ? lineageColor(edge.branchSlot)
+          : parentColor(edge.kind);
+      const dash = edge.type === "union" ? unionDash(edge.status) : parentDash(edge.kind);
+      const style = `stroke:${stroke};stroke-width:${edge.type === "union" ? 3.5 : 4}${dash ? `;stroke-dasharray:${dash}` : ""}`;
+      const label = edge.type === "union"
+        ? `<g class="union-edge-label"><rect x="${(edge.labelX || 0) - 14}" y="${(edge.labelY || 0) - 9}" width="28" height="18" rx="7" stroke="${stroke}"/><text x="${edge.labelX}" y="${(edge.labelY || 0) + 4}" text-anchor="middle" fill="${stroke}">U${edge.number}</text></g>`
+        : "";
+      return `<path class="${edgeClass(edge)}" d="${escapeHtml(edge.path)}" style="${style}"/>${label}`;
+    }).join("");
     const content = `<div class="tree-area">
       <svg class="tree-lines" width="${PRINT_WIDTH}" height="${PRINT_HEIGHT}" aria-hidden="true">
         <g transform="translate(${offsetX} ${offsetY}) scale(${scaleX} ${scaleY})">${paths}</g>

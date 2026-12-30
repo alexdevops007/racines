@@ -4,9 +4,23 @@ import {
   layoutTree,
   personName,
   lifeDates,
+  TREE_CARD_HEIGHT,
+  TREE_CARD_WIDTH,
 } from "@racines/domain";
 import type { TreeLayout } from "@racines/domain";
 import { buildPrintDocument } from "../utils/printFamilyTree";
+import {
+  genderClass,
+  genderLabelKey,
+  lineageColor,
+  parentColor,
+  parentDash,
+  parentKindKey,
+  partnerLabelKey,
+  unionColor,
+  unionDash,
+  unionStatusKey,
+} from "../utils/treeVisuals";
 import {
   Minus,
   Plus,
@@ -145,6 +159,20 @@ function matching(id: string) {
     normalize(personName(people.value[id])).includes(searchNeedle.value)
   );
 }
+function nodeDescription(node: any) {
+  const gender = t(genderLabelKey(node.gender));
+  const role = node.isPartner
+    ? t(partnerLabelKey(node.gender, node.unions?.some((union: any) => union.role === "supplementary")))
+    : node.isLineage
+      ? t("Membre de la lignée")
+      : "";
+  return [t("Voir la fiche"), personName(people.value[node.personId]), gender, role]
+    .filter(Boolean)
+    .join(" · ");
+}
+const unionEdges = computed(() => graph.value.edges.filter((edge: any) => edge.type === "union"));
+const parentKinds = computed(() => [...new Set(graph.value.edges.filter((edge: any) => edge.type === "parent").map((edge: any) => edge.kind || "biological"))]);
+const unionStatuses = computed(() => [...new Set(unionEdges.value.map((edge: any) => edge.status || "partnered"))]);
 const visibleNodes = computed(() =>
   graph.value.nodes.filter(
     (n: any) =>
@@ -161,6 +189,82 @@ const visibleEdges = computed(() =>
       visibleIds.value.has(e.source) && visibleIds.value.has(e.target),
   ),
 );
+const lineageColorEntries = computed(() => {
+  const rootId = activeRootId.value;
+  if (!rootId) return [];
+  const entries = new Map<number, string>();
+  for (const edge of unionEdges.value) {
+    if (edge.source !== rootId && edge.target !== rootId) continue;
+    const partnerId = edge.source === rootId ? edge.target : edge.source;
+    if (Number.isInteger(edge.slot))
+      entries.set(edge.slot as number, personName(people.value[partnerId]));
+  }
+  const nodesById = new Map(visibleNodes.value.map((node: any) => [node.personId, node]));
+  for (const edge of visibleEdges.value) {
+    if (
+      edge.type !== "parent" ||
+      !edge.parentIds?.includes(rootId) ||
+      !Number.isInteger(edge.branchSlot) ||
+      entries.has(edge.branchSlot as number)
+    ) continue;
+    const child = nodesById.get(edge.target) as any;
+    if (child) entries.set(edge.branchSlot as number, personName(people.value[child.personId]));
+  }
+  return [...entries.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([slot, label]) => ({ slot, label }));
+});
+const branchZones = computed(() => {
+  const rootId = activeRootId.value;
+  if (!rootId) return [];
+  const rootUnions = visibleEdges.value.filter(
+    (edge: any) =>
+      edge.type === "union" &&
+      (edge.source === rootId || edge.target === rootId),
+  );
+  const nodesById = new Map(visibleNodes.value.map((node: any) => [node.personId, node]));
+  const zones = rootUnions.map((unionEdge: any) => {
+    const partnerId = unionEdge.source === rootId ? unionEdge.target : unionEdge.source;
+    const memberIds = new Set([partnerId]);
+    for (const edge of visibleEdges.value) {
+      if (edge.type !== "parent" || edge.branchSlot !== unionEdge.slot) continue;
+      if (edge.source !== rootId) memberIds.add(edge.source);
+      memberIds.add(edge.target);
+    }
+    const members = [...memberIds]
+      .map((id) => nodesById.get(id))
+      .filter(Boolean) as any[];
+    if (!members.length) return null;
+    const top = Math.min(...members.map((node) => node.y));
+    const bottom = Math.max(...members.map((node) => node.y + TREE_CARD_HEIGHT));
+    const left = Math.min(...members.map((node) => node.x)) - 32;
+    const right = Math.max(...members.map((node) => node.x + TREE_CARD_WIDTH)) + 32;
+    return {
+      slot: unionEdge.slot,
+      left,
+      top: Math.max(0, top - 28),
+      width: right - left,
+      height: bottom - Math.max(0, top - 28) + 28,
+      ink: lineageColor(unionEdge.slot),
+    };
+  }).filter(Boolean) as Array<{
+    slot: number;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    ink: string;
+  }>;
+  // Pedigree collapse can legitimately put one person in two founder branches.
+  // Keep the visual tint only where branch areas are disjoint.
+  const overlaps = zones.some((zone, index) =>
+    zones.slice(index + 1).some((other) =>
+      zone.left < other.left + other.width &&
+      zone.left + zone.width > other.left,
+    ),
+  );
+  return overlaps ? [] : zones;
+});
 // Keep the initial mobile tree readable; the overview remains an explicit action.
 let viewMode: "auto" | "fit" | "root" | "manual" = "auto";
 let resizeObserver: ResizeObserver | null = null;
@@ -587,25 +691,61 @@ function dragEnd() {
                 : '0',
           }"
         >
+          <div
+            v-for="zone in branchZones"
+            :key="`branch-zone-${zone.slot}`"
+            class="tree-branch-zone"
+            aria-hidden="true"
+            :style="{
+              left: `${zone.left}px`,
+              top: `${zone.top}px`,
+              width: `${zone.width}px`,
+              height: `${zone.height}px`,
+              borderColor: zone.ink,
+              backgroundColor: `color-mix(in srgb, ${zone.ink} 4%, transparent)`,
+            }"
+          />
           <svg
             class="tree-lines"
             :width="graph.width"
             :height="graph.height"
             aria-hidden="true"
           >
-            <path
+            <g
               v-for="edge in visibleEdges"
               :key="edge.id"
-              :d="edge.path"
-              fill="none"
-              :class="[
-                'tree-edge',
-                edge.type === 'parent' && `tree-branch-${edge.branch}`,
-                edge.type === 'union' ? 'tree-edge-union' : '',
-                edge.kind === 'adoptive' ? 'tree-edge-adoptive' : '',
-                edge.kind === 'guardian' ? 'tree-edge-guardian' : '',
-              ]"
-            />
+            >
+              <path
+                :d="edge.path"
+                class="tree-edge"
+                :style="{
+                  stroke: edge.type === 'union'
+                    ? unionColor(edge.slot)
+                    : edge.branchSlot !== undefined
+                      ? lineageColor(edge.branchSlot)
+                      : parentColor(edge.kind),
+                  strokeWidth: edge.type === 'union' ? 3.5 : 4,
+                  strokeDasharray: edge.type === 'union' ? unionDash(edge.status) || undefined : parentDash(edge.kind) || undefined,
+                }"
+              />
+              <g v-if="edge.type === 'union'" class="union-edge-label">
+                <rect
+                  :x="(edge.labelX || 0) - 14"
+                  :y="(edge.labelY || 0) - 9"
+                  width="28"
+                  height="18"
+                  rx="7"
+                  :stroke="unionColor(edge.slot)"
+                  fill="none"
+                />
+                <text
+                  :x="edge.labelX"
+                  :y="(edge.labelY || 0) + 4"
+                  text-anchor="middle"
+                  :fill="unionColor(edge.slot)"
+                >U{{ edge.number }}</text>
+              </g>
+            </g>
           </svg>
           <button
             v-for="node in visibleNodes"
@@ -615,10 +755,12 @@ function dragEnd() {
               'node-root': node.personId === activeRootId,
               'node-selected': node.personId === selectedId,
               'node-dim': !matching(node.personId),
-              'node-female': people[node.personId]?.gender === 'female',
+              [genderClass(node.gender)]: true,
+              'node-partner': node.isPartner,
+              'node-lineage': node.isLineage,
             }"
             :style="{ left: node.x + 'px', top: node.y + 'px' }"
-            :aria-label="`${t('Voir la fiche')} · ${personName(people[node.personId])}`"
+            :aria-label="nodeDescription(node)"
             :title="personName(people[node.personId])"
             @click="selectPerson(node.personId)"
           >
@@ -637,14 +779,85 @@ function dragEnd() {
                 ><span>{{ people[node.personId]?.lastName }}</span>
               </div>
             </div>
+            <div class="node-identity">
+              <span class="node-gender-tag">{{ t(genderLabelKey(node.gender)) }}</span>
+              <span v-if="node.isPartner" class="node-partner-tag">
+                {{ t(partnerLabelKey(node.gender, node.unions?.some((union: any) => union.role === 'supplementary'))) }}
+              </span>
+              <span v-else-if="node.isLineage" class="node-lineage-tag">{{ t("Membre de la lignée") }}</span>
+            </div>
+            <div v-if="node.unions?.length" class="node-union-tags">
+              <span
+                v-for="relationship in node.unions"
+                :key="relationship.id"
+                class="node-union-tag"
+                :title="`${t(unionStatusKey(relationship.status))}${relationship.role === 'supplementary' ? ` · ${t('Union suppléante')}` : ''}`"
+                :style="{ '--union-ink': unionColor(relationship.slot) }"
+              >U{{ relationship.number }} · {{ t(unionStatusKey(relationship.status)) }}</span>
+            </div>
             <div class="node-meta">
               <span>{{ lifeDates(people[node.personId], locale) }}</span
-              ><span class="node-gen">G{{ node.generation + 1 }}</span>
+              ><span v-if="!node.isPartner" class="node-gen">G{{ node.generation + 1 }}</span>
             </div>
           </button>
         </div>
       </div>
     </div>
+    <details v-if="graph.edges.length" class="tree-key">
+      <summary>{{ t("Légende des couleurs et des liens") }}</summary>
+      <div class="tree-key-content">
+        <section>
+          <h3>{{ t("Personnes") }}</h3>
+          <div class="tree-key-items">
+            <span class="tree-key-person gender-male"><i />{{ t("Homme") }}</span>
+            <span class="tree-key-person gender-female"><i />{{ t("Femme") }}</span>
+            <span class="tree-key-person gender-other"><i />{{ t("Autre") }}</span>
+            <span class="tree-key-person gender-unspecified"><i />{{ t("Non précisé") }}</span>
+            <span class="tree-key-person is-partner"><i />{{ t("Compagne ou compagnon · hors lignée directe") }}</span>
+            <span class="tree-key-person is-lineage"><i />{{ t("Membre de la lignée") }}</span>
+          </div>
+        </section>
+        <section>
+          <h3>{{ t("Filiations") }}</h3>
+          <div class="tree-key-items">
+            <span v-for="kind in parentKinds" :key="kind" class="tree-key-link">
+              <svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" :stroke="parentColor(kind)" stroke-width="4" :stroke-dasharray="parentDash(kind) || undefined" /></svg>{{ t(parentKindKey(kind)) }}
+            </span>
+          </div>
+          <p class="tree-key-note">{{ t("Deux parents déclarés partagent un connecteur unique vers l’enfant.") }}</p>
+        </section>
+        <section v-if="lineageColorEntries.length">
+          <h3>{{ t("Couleurs des lignées") }}</h3>
+          <div class="tree-key-items">
+            <span v-for="entry in lineageColorEntries" :key="entry.slot" class="tree-key-link">
+              <svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" :stroke="lineageColor(entry.slot)" stroke-width="4" /></svg>
+              {{ entry.label }}
+            </span>
+          </div>
+          <p class="tree-key-note">{{ t("La couleur de chaque lignée suit ses descendants.") }}</p>
+        </section>
+        <section>
+          <h3>{{ t("Types d’union") }}</h3>
+          <div class="tree-key-items">
+            <span v-for="status in unionStatuses" :key="status" class="tree-key-link">
+              <svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" :stroke="unionColor(0)" stroke-width="3.5" :stroke-dasharray="unionDash(status) || undefined" /></svg>{{ t(unionStatusKey(status)) }}
+            </span>
+          </div>
+        </section>
+        <section v-if="unionEdges.length">
+          <h3>{{ t("Unions de cet arbre") }}</h3>
+          <div class="tree-union-key-list">
+            <span v-for="edge in unionEdges" :key="edge.id">
+              <i :style="{ backgroundColor: unionColor(edge.slot) }">U{{ edge.number }}</i>
+              {{ personName(people[edge.source]) }} + {{ personName(people[edge.target]) }}
+              · {{ t(unionStatusKey(edge.status)) }}
+              <template v-if="edge.role === 'supplementary' && edge.introducedById"> · {{ t("Suppléance présentée par {name}", { name: personName(people[edge.introducedById]) }) }}</template>
+            </span>
+          </div>
+          <p class="tree-key-note">{{ t("La couleur de l’union se prolonge dans sa branche de descendance.") }}</p>
+        </section>
+      </div>
+    </details>
     <footer class="tree-footer">
       <div class="tree-legend">
         <span><i class="legend-parent" />{{ t("Filiation") }}</span

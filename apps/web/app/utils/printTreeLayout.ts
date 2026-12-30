@@ -98,7 +98,65 @@ export function planPrintTree(nodes: TreeNode[], edges: TreeEdge[], cardHeight: 
     if (!references.has(id)) references.set(id, []);
     references.get(id)!.push(reference);
   }
+  const handledParentGroups = new Set<string>();
   for (const edge of edges) {
+    if (edge.type === "parent" && (edge.parentIds?.length || 0) > 1) {
+      const groupKey = `${edge.target}|${edge.kind || "biological"}|${edge.parentIds!.join(",")}`;
+      if (handledParentGroups.has(groupKey)) continue;
+      handledParentGroups.add(groupKey);
+      const groupEdges = edges.filter(
+        (candidate) =>
+          candidate.type === "parent" &&
+          candidate.target === edge.target &&
+          candidate.kind === edge.kind &&
+          candidate.parentIds?.join(",") === edge.parentIds!.join(","),
+      );
+      const target = sheetByPerson.get(edge.target);
+      if (target === undefined) continue;
+      const parentSheets = edge.parentIds!.map((id) => sheetByPerson.get(id));
+      if (parentSheets.every((sheet) => sheet === target)) {
+        const visibleConnector = groupEdges.find((candidate) => candidate.path);
+        if (visibleConnector) sheets[target]!.edges.push(visibleConnector);
+      } else {
+        const localParentId = edge.parentIds!.find(
+          (parentId) => sheetByPerson.get(parentId) === target,
+        );
+        if (localParentId) {
+          const parent = nodes.find((node) => node.personId === localParentId);
+          const child = nodes.find((node) => node.personId === edge.target);
+          const connector = groupEdges.find((candidate) => candidate.path);
+          if (parent && child && connector) {
+            const parentX = parent.x + TREE_CARD_WIDTH / 2;
+            const childX = child.x + TREE_CARD_WIDTH / 2;
+            const parentBottom = parent.y + cardHeight;
+            const middleY = Math.round((parentBottom + child.y) / 2);
+            sheets[target]!.edges.push({
+              ...connector,
+              source: localParentId,
+              path: `M ${parentX} ${parentBottom} L ${parentX} ${middleY} L ${childX} ${middleY} L ${childX} ${child.y}`,
+            });
+          }
+        }
+        // Keep cross-sheet references for every remote recorded parent.
+        for (const parentId of edge.parentIds!) {
+          const source = sheetByPerson.get(parentId);
+          if (source === undefined || source === target) continue;
+          addReference(parentId, {
+            direction: "child",
+            target: edge.target,
+            sheet: target,
+            kind: edge.kind,
+          });
+          addReference(edge.target, {
+            direction: "parent",
+            target: parentId,
+            sheet: source,
+            kind: edge.kind,
+          });
+        }
+      }
+      continue;
+    }
     const source = sheetByPerson.get(edge.source);
     const target = sheetByPerson.get(edge.target);
     if (source === undefined || target === undefined) continue;

@@ -355,6 +355,28 @@ test('marriage does not invent children and biological parent limit is enforced'
   await send(admin, 'post', '/api/families/family-a/parent-links', { parentId: 'a-second', childId: 'a-child', kind: 'biological' }).expect(422);
 });
 
+test('a supplementary union records who introduced a partner without creating parent links', async () => {
+  const admin = await login();
+  const base = '/api/families/family-a';
+  await send(admin, 'post', base + '/unions', {
+    partnerIds: ['a-father', 'a-mother'], status: 'married',
+  }).expect(201);
+  const response = await send(admin, 'post', base + '/unions', {
+    partnerIds: ['a-father', 'a-second'], status: 'partnered',
+    role: 'supplementary', introducedById: 'a-mother',
+    supplementNote: 'Ajout explicite, sans lien de parenté supposé.',
+  }).expect(201);
+  assert.equal(response.body.union.role, 'supplementary');
+  assert.equal(response.body.union.introducedById, 'a-mother');
+  assert.equal(response.body.union.supplementNote, 'Ajout explicite, sans lien de parenté supposé.');
+  await send(admin, 'post', base + '/unions', {
+    partnerIds: ['a-father', 'a-child'], status: 'partnered',
+    role: 'supplementary', introducedById: 'a-child',
+  }).expect(422);
+  assert.equal(await db.collection('parentLinks').countDocuments({ familyId: 'family-a' }), 0);
+  assert.equal(await db.collection('unions').countDocuments({ familyId: 'family-a' }), 2);
+});
+
 test('updating dates cannot invalidate known biological parent ordering', async () => {
   const admin = await login();
   await send(admin, 'post', '/api/families/family-a/parent-links', { parentId: 'a-father', childId: 'a-child', kind: 'biological' }).expect(201);

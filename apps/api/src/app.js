@@ -750,6 +750,7 @@ export function createApp({
     withFamilyLock(db, req.params.fid, async () => {
       const input = unionSchema.parse(req.body);
       for (const id of input.partnerIds) await record("persons", req, id);
+      if (input.introducedById) await record("persons", req, input.introducedById);
       if (input.startDate && input.endDate && input.endDate < input.startDate)
         throw fail(
           422,
@@ -759,6 +760,9 @@ export function createApp({
       const union = {
         startDate: "",
         endDate: "",
+        role: "primary",
+        introducedById: "",
+        supplementNote: "",
         ...input,
         familyId: req.params.fid,
         id: randomUUID(),
@@ -776,6 +780,7 @@ export function createApp({
       const input = unionSchema.partial().parse(req.body);
       const union = { ...existing, ...input };
       await Promise.all(union.partnerIds.map(id => record("persons", req, id)));
+      if (union.introducedById) await record("persons", req, union.introducedById);
       const data = await graph(req.params.fid);
       graphValidation(() => validateUnion(data, union));
       await db.collection("unions").updateOne(

@@ -20,7 +20,10 @@
 - Mode grand écran accessible pour l’arbre privé et public, avec plein écran natif si disponible, vue de secours et sortie par `Échap`.
 - Interface adaptative en portrait et paysage. Sélecteurs de branches et de générations visibles sur téléphone, navigation clavier du menu familial, commandes tactiles et zoom à deux doigts dans l’arbre.
 - Placement des fratries par parents déclarés, centrage des branches, couleurs distinctes et sélection des descendants d’un parent.
+- Repères accessibles dans l’arbre : couleurs et étiquettes textuelles pour les genres, bordure discontinue et mention pour les partenaires hors lignée, et légende des filiations et unions numérotées.
+- Origine sans parent connu seule en haut de l’organigramme, partenaires alignés dessous et chacun placé au-dessus de sa branche d’enfants ; chaque membre de lignée avec enfants ancre sa propre branche reliée à la famille complète. Pour chaque membre avec une union, son ou ses partenaires se placent dessous et les enfants restent sous le groupe parental correspondant. Deux filiations de parents déclarés forment un seul connecteur visuel : la mère porte la descente si elle est identifiée, sinon le parent de lignée avec la couleur de branche héritée. Les deux relations parentales restent enregistrées. Les fratries restent rangées du plus âgé au plus jeune par date de naissance. La couleur de chaque lignée se prolonge sur ses descendants, même sans union enregistrée ; les unions propres aux descendants gardent des couleurs distinctes. Traits de filiation à 4 px et d’union à 3,5 px, maintenus au zoom. La légende associe la couleur à la lignée. Codes d’union gardés dans les détails. Les autres partenaires n’affichent pas de numéro de génération. Union suppléante déclarée avec sa personne présentatrice, sans création implicite de filiation.
 - Impression A4 paysage avec une fiche par personne, plan des grands arbres, renvois entre pages et navigation au clavier dans l’aperçu intégré.
+- Légende des genres, filiations, unions et couleurs incluse dans l’aperçu imprimable en paysage.
 - Démarrage authentifié d'une seule requête, chargement par rubrique, placement partagé de l'arbre, miniatures privées et cache des ressources statiques versionnées. Benchmark local et contrôles d'isolation réussis.
 - Compilation statique Vercel depuis la racine ou `apps/web` avec `build:live`. Vérification des deux configurations, des scripts npm et du verrou de dépendances.
 
@@ -29,6 +32,8 @@ Remplacer les exemples avec les noms et renseignements fournis par chaque famill
 
 ## G02 — Exploitation durable
 Automatiser les sauvegardes chiffrées, tester une restauration Atlas + médias, ajouter supervision des erreurs, réinitialisation de mot de passe par lien à durée limitée, authentification à deux facteurs, révocation de toutes les sessions d'un compte. Ajouter une file d'emails si les invitations doivent être envoyées automatiquement (pas de Redis obligatoire).
+
+Pour les arbres comptant des centaines de milliers ou des millions de fiches, concevoir et mesurer un rendu virtualisé ou à la demande des sous-arbres. Le canevas actuel préserve l’espace entre les cartes, mais ne garantit pas le rendu simultané d’un million de personnes lisibles.
 
 Mesurer les performances après déploiement de la nouvelle version sur Render/Vercel et Atlas, notamment la latence entre services et le démarrage après mise en veille. Le contrôle anonyme de la préproduction existante et les comparaisons locales avec délai simulé figurent dans RUNLOG.md.
 

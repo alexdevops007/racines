@@ -4,6 +4,7 @@ export type FamilyRole = "admin" | "editor" | "viewer";
 export type ParentKind = "biological" | "adoptive" | "guardian";
 export type UnionStatus =
   "married" | "partnered" | "separated" | "divorced" | "widowed";
+export type UnionRole = "primary" | "supplementary";
 export interface Family {
   id: string;
   name: string;
@@ -41,6 +42,9 @@ export interface Union {
   status: UnionStatus;
   startDate: string;
   endDate: string;
+  role?: UnionRole;
+  introducedById?: string;
+  supplementNote?: string;
 }
 export interface ParentLink {
   id: string;
@@ -103,13 +107,34 @@ export interface TreeNode {
   x: number;
   y: number;
   generation: number;
+  gender?: Gender;
+  isLineage?: boolean;
+  isPartner?: boolean;
+  unions?: Array<{
+    id: string;
+    number: number;
+    slot: number;
+    status: UnionStatus;
+    role: UnionRole;
+    introducedById: string;
+  }>;
 }
 export interface TreeEdge {
   id: string;
   type: "parent" | "union";
   kind?: ParentKind;
   branch?: number;
+  branchSlot?: number;
+  parentIds?: string[];
+  parentLinkIds?: string[];
+  junctionY?: number;
   status?: UnionStatus;
+  role?: UnionRole;
+  introducedById?: string;
+  number?: number;
+  slot?: number;
+  labelX?: number;
+  labelY?: number;
   source: string;
   target: string;
   path: string;
@@ -130,8 +155,9 @@ export interface FamilyMemberStats {
   deceased: number;
 }
 export const TREE_CARD_WIDTH: 180;
-export const TREE_CARD_HEIGHT: 96;
-export const TREE_ROW_PITCH: 196;
+export const TREE_CARD_HEIGHT: 124;
+export const TREE_ROW_PITCH: 254;
+export const TREE_PARTNER_OFFSET: 48;
 export const APP_LOCALES: AppLocale[];
 export function localeFromPath(path: string): AppLocale | null;
 export function localePath(path: string, locale?: AppLocale): string;

@@ -1483,24 +1483,36 @@ svg {
   top: 0;
   transform-origin: top left;
 }
+.tree-branch-zone {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-top: 0;
+  border-bottom: 0;
+  border-radius: 18px;
+  opacity: 0.6;
+}
 .tree-lines {
   position: absolute;
   left: 0;
   top: 0;
+  z-index: 1;
   pointer-events: none;
 }
 .tree-edge {
   stroke: #805aa5;
-  stroke-width: 2.2;
+  stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 .tree-branch-1 { stroke: #347981; }
 .tree-branch-2 { stroke: #946223; }
 .tree-branch-3 { stroke: #506aa1; }
 .tree-edge-union {
   stroke: #c99798;
-  stroke-width: 2;
+  stroke-width: 3.5;
 }
 .tree-edge-adoptive {
   stroke: #90ad9f;
@@ -1512,6 +1524,7 @@ svg {
 }
 .person-node {
   position: absolute;
+  z-index: 2;
   width: 180px;
   height: 96px;
   text-align: left;
@@ -5257,7 +5270,7 @@ body.tree-fullscreen-open {
   max-width: none;
   margin: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   border: 0;
   border-radius: 0;
   background: #fff;
@@ -5283,6 +5296,227 @@ body.tree-fullscreen-open {
 .tree-panel.tree-panel-expanded .tree-empty,
 .tree-panel:fullscreen .tree-empty {
   min-height: 0;
+}
+
+/* Identity is encoded by both text and shape; color is a redundant cue. */
+.person-node {
+  height: 124px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+.person-node.gender-male {
+  background: #f1f7fd;
+  border-color: #6d91b4;
+}
+.person-node.gender-female {
+  background: #fff3f6;
+  border-color: #b56d83;
+}
+.person-node.gender-other {
+  background: #fff8e7;
+  border-color: #a98430;
+}
+.person-node.gender-unspecified {
+  background: #f8f6fa;
+  border-color: #a99eb2;
+}
+.person-node.node-partner {
+  border-style: dashed;
+  border-width: 2px;
+  box-shadow: inset 5px 0 0 #08776d, 0 5px 12px #36204606;
+}
+.person-node.node-partner:hover,
+.person-node.node-partner:focus-visible {
+  border-color: #075f58;
+  box-shadow: inset 5px 0 0 #08776d, 0 0 0 3px #08776d30;
+}
+.person-node.node-root {
+  border-width: 2px;
+  border-style: solid;
+}
+.person-node.node-root.node-partner {
+  border-style: dashed;
+}
+.node-person strong {
+  color: #2f2737;
+  font-size: 13px;
+}
+.node-person > div > span {
+  color: #5b4f65;
+  font-size: 12px;
+}
+.node-person .portrait-node {
+  width: 32px;
+  height: 32px;
+}
+.node-identity,
+.node-union-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.node-identity {
+  min-height: 16px;
+}
+.node-gender-tag,
+.node-lineage-tag,
+.node-partner-tag,
+.node-union-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 16px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: #41364b;
+  background: #fff;
+  border: 1px solid #d7cfdf;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.gender-male .node-gender-tag { border-color: #6d91b4; }
+.gender-female .node-gender-tag { border-color: #b56d83; }
+.gender-other .node-gender-tag { border-color: #a98430; }
+.gender-unspecified .node-gender-tag { border-color: #a99eb2; }
+.node-partner-tag {
+  color: #075f58;
+  border: 1px dashed #08776d;
+  background: #eaf6f4;
+}
+.node-lineage-tag {
+  color: #5e4775;
+  border-color: #b7a3cb;
+  background: #f4eff8;
+}
+.node-union-tags {
+  min-height: 16px;
+  display:none;/**/
+}
+.node-union-tag {
+  flex: 0 0 auto;
+  min-height: 15px;
+  padding-inline: 4px;
+  color: var(--union-ink, #315f8c);
+  border-color: var(--union-ink, #315f8c);
+  background: #fff;
+  font-size: 9px;
+}
+.person-node .node-meta {
+  margin-top: 1px;
+  padding-top: 4px;
+  color: #4d4357;
+  font-size: 11px;
+  border-color: #ded7e4;
+}
+.person-node .node-gen {
+  color: #44364f;
+  background: #eee8f4;
+  font-size: 10px;
+}
+.tree-edge {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.union-edge-label rect {
+  stroke-width: 0.0px;
+}
+.union-edge-label text {
+  font-size: 0px;
+  font-weight: 750;
+  pointer-events: none;
+}
+.tree-key {
+  padding: 0 18px;
+  border-top: 1px solid #eee8f4;
+  color: #3f3549;
+}
+.tree-key > summary {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: #624582;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tree-key > summary:focus-visible {
+  outline: 2px solid #674793;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.tree-key-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  padding: 0 0 14px;
+}
+.tree-key-content section {
+  min-width: 0;
+}
+.tree-key-content h3 {
+  margin: 0 0 6px;
+  color: #463752;
+  font-size: 11px;
+}
+.tree-key-items,
+.tree-union-key-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+}
+.tree-key-person,
+.tree-key-link,
+.tree-union-key-list > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #453b4e;
+  font-size: 10px;
+}
+.tree-key-person > i {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+  border: 2px solid #a99eb2;
+  border-radius: 3px;
+  background: #f8f6fa;
+}
+.tree-key-person.gender-male > i { border-color: #6d91b4; background: #f1f7fd; }
+.tree-key-person.gender-female > i { border-color: #b56d83; background: #fff3f6; }
+.tree-key-person.gender-other > i { border-color: #a98430; background: #fff8e7; }
+.tree-key-person.is-partner > i { border: 2px dashed #08776d; background: #eaf6f4; }
+.tree-key-person.is-lineage > i { border-color: #b7a3cb; background: #f4eff8; }
+.tree-key-link > i {
+  width: 18px;
+  height: 0;
+  border-top: 2px solid #72558e;
+}
+.tree-union-key-list > span > i {
+  width: 23px;
+  min-height: 16px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  color: white;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+}
+.tree-key-note {
+  margin: 6px 0 0;
+  color: #5b5065;
+  font-size: 10px;
+  line-height: 1.45;
+}
+@media (max-width: 600px) {
+  .tree-key { padding-inline: 12px; }
+  .tree-key-content { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
 
 .tree-print-control,

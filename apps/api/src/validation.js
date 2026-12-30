@@ -106,6 +106,9 @@ export const unionSchema = z
     ]),
     startDate: date.optional(),
     endDate: date.optional(),
+    role: z.enum(["primary", "supplementary"]).optional(),
+    introducedById: z.union([id, z.literal("")]).optional(),
+    supplementNote: text(600).optional(),
   })
   .strict();
 export const storySchema = z
